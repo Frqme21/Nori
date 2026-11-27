@@ -4,13 +4,14 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import android.view.ViewConfiguration
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,12 +22,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import frqme.isa.nori.belt.BeltPhase
@@ -34,13 +36,20 @@ import frqme.isa.nori.belt.SelectionRipple
 import frqme.isa.nori.belt.TiltDirection
 import frqme.isa.nori.belt.TiltedBelt
 import frqme.isa.nori.belt.rememberBeltController
+import frqme.isa.nori.drawer.AppDrawer
+import frqme.isa.nori.drawer.DrawerPhase
+import frqme.isa.nori.drawer.rememberDrawerController
 import frqme.isa.nori.ui.home.RiceClock
 import frqme.isa.nori.wallpaper.PaletteExtractor
 import frqme.isa.nori.wallpaper.WallpaperCanvas
 import frqme.isa.nori.wallpaper.seedPresets
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 /**
  * Root launcher surface. Phase 2 adds the long-press tilted belt on top of
@@ -53,8 +62,10 @@ fun NoriLauncherRoot(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
+
     val presets = remember { seedPresets() }
     val controller = rememberBeltController()
+    val drawerController = rememberDrawerController()
 
     var activeIndex by remember { mutableIntStateOf(0) }
     var rippleTrigger by remember { mutableIntStateOf(0) }
@@ -74,22 +85,46 @@ fun NoriLauncherRoot(
         label = "belt-accent",
     )
 
+    val beltBackActive = remember { mutableStateOf(false) }
+    val drawerBackActive = remember { mutableStateOf(false) }
+
     PredictiveBackHandler(enabled = controller.phase != BeltPhase.CLOSED) { events ->
         try {
-            events.collect { event -> controller.onBackProgress(event.progress) }
-            controller.close()
+            events.collect { event ->
+                beltBackActive.value = true
+                controller.onBackProgress(event.progress)
+            }
+            if (beltBackActive.value) controller.close()
         } catch (_: CancellationException) {
-            controller.cancelBack()
+            if (beltBackActive.value) controller.cancelBack()
+        } finally {
+            beltBackActive.value = false
+        }
+    }
+
+    PredictiveBackHandler(enabled = drawerController.phase != DrawerPhase.CLOSED) { events ->
+        try {
+            events.collect { event ->
+                drawerBackActive.value = true
+                drawerController.onBackProgress(event.progress)
+            }
+            if (drawerBackActive.value) drawerController.close()
+        } catch (_: CancellationException) {
+            if (drawerBackActive.value) drawerController.cancelBack()
+        } finally {
+            drawerBackActive.value = false
         }
     }
 
     val progress = controller.progress.value
+    val drawerProgress = drawerController.progress.value
+    val screenHeightPx = context.resources.displayMetrics.heightPixels.toFloat()
 
     Box(modifier.fillMaxSize()) {
         WallpaperCanvas(
             preset = activePreset,
-            // The belt pulls focus by frosting the wallpaper behind it.
-            blurRadius = activePreset.blurRadius + progress * 18f,
+            // The belt and drawer both pull focus by frosting the wallpaper.
+            blurRadius = activePreset.blurRadius + progress * 18f + drawerProgress * 44f,
             // No film-grain layer over the live wallpaper on the home surface.
             grainIntensity = 0f,
         )
@@ -106,7 +141,7 @@ fun NoriLauncherRoot(
                     rotationZ = tilt.homeRotationZ * t
                     rotationY = tilt.homeRotationY * t
                     cameraDistance = 16f * density.density
-                    alpha = 1f - 0.38f * t
+                    alpha = (1f - 0.38f * t) * (1f - drawerProgress * 0.55f)
                 },
         ) {
             RiceClock(
@@ -117,30 +152,24 @@ fun NoriLauncherRoot(
                     .padding(top = 44.dp),
             )
 
-            Text(
-                text = "Nori",
-                color = accent,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .statusBarsPadding()
-                    .padding(start = 20.dp, top = 12.dp),
-            )
-
-            Text(
-                text = if (controller.phase == BeltPhase.CLOSED) {
-                    "Long press to switch wallpaper"
-                } else {
-                    "Scroll presets · tap to apply"
-                },
-                color = Color.White.copy(alpha = 0.72f),
-                fontSize = 12.sp,
+            // A tap target above the system's bottom-edge gesture zone means
+            // the drawer can always be opened, even when swipe-up is stolen.
+            Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
-                    .padding(bottom = 18.dp),
-            )
+                    .padding(bottom = 72.dp)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color.White.copy(alpha = 0.07f))
+                    .padding(horizontal = 18.dp, vertical = 9.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Tap for apps · long press for wallpapers",
+                    color = Color.White.copy(alpha = 0.66f),
+                    fontSize = 11.sp,
+                )
+            }
 
             // Silhouette frost over icons/widgets while the belt is open.
             if (progress > 0f) {
@@ -152,18 +181,130 @@ fun NoriLauncherRoot(
             }
         }
 
-        // Empty-space long press opens the belt.
+        // One full-screen surface: long-press opens the belt, vertical drag
+        // opens the drawer from anywhere on the home screen.
         if (controller.phase == BeltPhase.CLOSED) {
             Box(
                 Modifier
                     .fillMaxSize()
                     .pointerInput(Unit) {
-                        detectTapGestures(onLongPress = { controller.open() })
+                        val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+                        coroutineScope {
+                            awaitPointerEventScope {
+                                // Stay alive for every gesture. Returning from this
+                                // block once permanently killed home input after
+                                // the first drawer open.
+                                while (true) {
+                                    var downChange: PointerInputChange? = null
+                                    while (downChange == null) {
+                                        downChange = awaitPointerEvent()
+                                            .changes
+                                            .firstOrNull { it.pressed }
+                                    }
+                                    val down = downChange!!
+
+                                    var moved = false
+                                    var longPressFired = false
+                                    var dragging = false
+                                    var totalDrag = 0f
+                                    var lastY = down.position.y
+                                    var lastTime = down.uptimeMillis
+                                    var velocity = 0f
+
+                                    val longPressJob = launch {
+                                        delay(ViewConfiguration.getLongPressTimeout().toLong())
+                                        val drawerReadyForBelt =
+                                            drawerController.phase == DrawerPhase.CLOSED ||
+                                                drawerController.phase == DrawerPhase.CLOSING
+                                        if (!moved && !longPressFired &&
+                                            controller.phase == BeltPhase.CLOSED &&
+                                            drawerReadyForBelt
+                                        ) {
+                                            longPressFired = true
+                                            if (drawerController.phase == DrawerPhase.CLOSING) {
+                                                drawerController.close { controller.open() }
+                                            } else {
+                                                controller.open()
+                                            }
+                                        }
+                                    }
+
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id }
+                                            ?: break
+                                        val y = change.position.y
+                                        val dy = y - lastY
+
+                                        if (!moved && abs(dy) > touchSlop) {
+                                            moved = true
+                                            longPressJob.cancel()
+                                        }
+
+                                        val drawerClosed =
+                                            drawerController.phase == DrawerPhase.CLOSED
+                                        val reopeningWhileClosing =
+                                            drawerController.phase == DrawerPhase.CLOSING && dy < 0f
+                                        if (moved && !longPressFired &&
+                                            controller.phase == BeltPhase.CLOSED &&
+                                            (drawerClosed || reopeningWhileClosing)
+                                        ) {
+                                            if (!dragging) {
+                                                dragging = true
+                                                lastTime = change.uptimeMillis
+                                                totalDrag = if (drawerClosed) {
+                                                    0f
+                                                } else {
+                                                    (1f - drawerController.progress.value) *
+                                                        screenHeightPx * 0.6f
+                                                }
+                                            }
+                                            val now = change.uptimeMillis
+                                            val dt = (now - lastTime).coerceAtLeast(1L)
+                                            lastTime = now
+                                            velocity = (-dy / dt) * 1000f
+                                            totalDrag += -dy
+                                            val maxDrag = screenHeightPx * 0.6f
+                                            val raw = totalDrag / maxDrag +
+                                                (velocity / 5000f).coerceIn(0f, 0.35f)
+                                            drawerController.scrub(raw.coerceIn(0f, 1f))
+                                            change.consume()
+                                        }
+
+                                        lastY = y
+                                        if (!change.pressed) break
+                                    }
+
+                                    longPressJob.cancel()
+                                    if (!moved && !longPressFired && !dragging &&
+                                        down.position.y >= screenHeightPx * 0.78f
+                                    ) {
+                                        // The bottom handle is above the system
+                                        // gesture zone; tapping it is the
+                                        // reliable reopen path after close.
+                                        drawerController.open()
+                                    }
+                                    if (dragging && drawerController.phase != DrawerPhase.CLOSED) {
+                                        val boost = (velocity / 5000f).coerceIn(0f, 0.35f)
+                                        val finalFraction =
+                                            (totalDrag / (screenHeightPx * 0.6f) + boost)
+                                                .coerceIn(0f, 1f)
+                                        if (finalFraction > 0.1f || velocity > 300f) {
+                                            drawerController.open()
+                                        } else {
+                                            drawerController.close()
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     },
             )
         }
 
-        if (progress > 0.001f) {
+        // Compose by phase, not by progress: a stale progress value must never
+        // leave an invisible full-screen touch layer behind.
+        if (controller.phase != BeltPhase.CLOSED) {
             TiltedBelt(
                 presets = presets,
                 activeIndex = activeIndex,
@@ -179,6 +320,20 @@ fun NoriLauncherRoot(
                     .fillMaxSize()
                     .graphicsLayer { alpha = controller.progress.value },
                 tilt = tilt,
+            )
+        }
+
+        // Same rule for the drawer: once the controller says CLOSED the sheet
+        // is removed, so it cannot keep eating swipes or long-presses.
+        if (drawerController.phase != DrawerPhase.CLOSED) {
+            AppDrawer(
+                progress = drawerProgress,
+                accent = accent,
+                palette = palette,
+                controller = drawerController,
+                onDismiss = { drawerController.close() },
+                modifier = Modifier.fillMaxSize(),
+                interactive = drawerController.phase == DrawerPhase.OPEN,
             )
         }
 
