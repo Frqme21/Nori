@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
@@ -96,6 +97,8 @@ import frqme.isa.nori.ui.widgets.nextFreePosition
 import frqme.isa.nori.ui.widgets.rememberWidgetSettingsStore
 import frqme.isa.nori.wallpaper.PaletteExtractor
 import frqme.isa.nori.wallpaper.CustomWallpapers
+import frqme.isa.nori.wallpaper.IrisWallpaperLayer
+import frqme.isa.nori.wallpaper.WallpaperPreset
 import frqme.isa.nori.wallpaper.fallbackWallpaperPreset
 import frqme.isa.nori.wallpaper.WallpaperCanvas
 import kotlinx.coroutines.CancellationException
@@ -147,6 +150,11 @@ fun NoriLauncherRoot(
     val activeVisibleIndex = visiblePresets
         .indexOfFirst { it.id == (activePreset?.id ?: "") }
         .coerceAtLeast(0)
+
+    var irisPrevious by remember { mutableStateOf<WallpaperPreset?>(null) }
+    var irisTapCenter by remember { mutableStateOf<Offset?>(null) }
+    var irisAnimating by remember { mutableStateOf(false) }
+    var irisTargetId by remember { mutableStateOf<String?>(null) }
 
     fun setActiveWallpaper(index: Int) {
         if (presets.isEmpty()) return
@@ -411,12 +419,24 @@ fun NoriLauncherRoot(
                 .hazeSource(state = hazeState),
         ) {
             if (activePreset != null) {
-                WallpaperCanvas(
-                    preset = activePreset,
+                val irisTargetPreset = if (irisAnimating) presets.firstOrNull { it.id == irisTargetId } else null
+                IrisWallpaperLayer(
+                    current = irisTargetPreset ?: activePreset,
+                    previous = if (irisAnimating) activePreset else null,
+                    tapCenter = irisTapCenter,
+                    isAnimating = irisAnimating,
                     blurRadius = {
-                        activePreset.blurRadius + controller.progress.value * 6f
+                        val base = if (irisAnimating) (irisTargetPreset ?: activePreset) else activePreset
+                        base.blurRadius + controller.progress.value * 6f
                     },
                     grainIntensity = 0f,
+                    onAnimationEnd = {
+                        irisTargetId?.let { setActiveWallpaper(it) }
+                        irisAnimating = false
+                        irisPrevious = null
+                        irisTapCenter = null
+                        irisTargetId = null
+                    },
                 )
             } else {
                 Box(Modifier.fillMaxSize().background(Color(0xFF0B1020)))
@@ -714,12 +734,17 @@ fun NoriLauncherRoot(
                         .takeIf { it >= 0 }
                         ?.let { setActiveWallpaper(it) }
                 },
-                onSelect = { index ->
+                onSelect = { index, tapOffset ->
                     val safe = index.coerceIn(0, visiblePresets.lastIndex)
                     val id = visiblePresets[safe].id
                     rippleColor = palette.firstOrNull()?.let { Color(it) } ?: accent
                     rippleTrigger += 1
-                    setActiveWallpaper(id)
+                    if (id != activePreset.id) {
+                        irisPrevious = activePreset
+                        irisTapCenter = tapOffset
+                        irisTargetId = id
+                        irisAnimating = true
+                    }
                     controller.close()
                 },
                 modifier = Modifier
@@ -1034,7 +1059,15 @@ fun NoriLauncherRoot(
                     wallpaperManagerOpen = false
                     if (wallpaperReturnsToSettings) settingsOpen = true
                 },
-                onSelect = { id, _tapOffset -> setActiveWallpaper(id) },
+                onSelect = { id, tapOffset ->
+                    if (id != activePreset.id) {
+                        presets.firstOrNull { it.id == id } ?: return@WallpaperManagerScreen
+                        irisPrevious = activePreset
+                        irisTapCenter = tapOffset
+                        irisTargetId = id
+                        irisAnimating = true
+                    }
+                },
                 onToggleHidden = { id ->
                     setWallpaperHidden(id, id !in settingsStore.saved.hiddenWallpaperIds)
                 },

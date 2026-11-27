@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -42,7 +43,7 @@ fun TiltedBelt(
     activeIndex: Int,
     accent: Color,
     onActiveIndexChange: (Int) -> Unit,
-    onSelect: (Int) -> Unit,
+    onSelect: (Int, Offset) -> Unit,
     modifier: Modifier = Modifier,
     /** Animated side value: +1 belt right, -1 belt left. */
     side: () -> Float = { TiltDirection.RIGHT.cardSide },
@@ -114,7 +115,7 @@ fun TiltedBelt(
                             val index = ((position.y - centerY - offset.value) / cardSpacing)
                                 .roundToInt()
                                 .coerceIn(0, presets.lastIndex)
-                            onSelect(index)
+                            onSelect(index, position)
                         },
                     )
                 }
