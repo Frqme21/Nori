@@ -8,8 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -23,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -37,6 +34,7 @@ import frqme.isa.nori.belt.SelectionRipple
 import frqme.isa.nori.belt.TiltDirection
 import frqme.isa.nori.belt.TiltedBelt
 import frqme.isa.nori.belt.rememberBeltController
+import frqme.isa.nori.ui.home.RiceClock
 import frqme.isa.nori.wallpaper.PaletteExtractor
 import frqme.isa.nori.wallpaper.WallpaperCanvas
 import frqme.isa.nori.wallpaper.seedPresets
@@ -92,7 +90,8 @@ fun NoriLauncherRoot(
             preset = activePreset,
             // The belt pulls focus by frosting the wallpaper behind it.
             blurRadius = activePreset.blurRadius + progress * 18f,
-            grainIntensity = activePreset.grainIntensity,
+            // No film-grain layer over the live wallpaper on the home surface.
+            grainIntensity = 0f,
         )
 
         // Zoomed-out, `/` tilted home layer.
@@ -110,16 +109,12 @@ fun NoriLauncherRoot(
                     alpha = 1f - 0.38f * t
                 },
         ) {
-            Box(
-                Modifier
+            RiceClock(
+                palette = palette,
+                modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-                    .height(112.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Black.copy(alpha = 0.32f), Color.Transparent),
-                        ),
-                    ),
+                    .statusBarsPadding()
+                    .padding(top = 44.dp),
             )
 
             Text(
@@ -131,18 +126,6 @@ fun NoriLauncherRoot(
                     .align(Alignment.TopStart)
                     .statusBarsPadding()
                     .padding(start = 20.dp, top = 12.dp),
-            )
-
-            Box(
-                Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(88.dp)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(Color.Transparent, Color.Black.copy(alpha = 0.28f)),
-                        ),
-                    ),
             )
 
             Text(
