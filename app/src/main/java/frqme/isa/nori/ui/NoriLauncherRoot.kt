@@ -1,5 +1,6 @@
 package frqme.isa.nori.ui
 
+import android.graphics.Rect
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
@@ -8,6 +9,7 @@ import android.view.ViewConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
@@ -34,6 +36,8 @@ import frqme.isa.nori.belt.rememberBeltController
 import frqme.isa.nori.drawer.AppDrawer
 import frqme.isa.nori.drawer.DrawerPhase
 import frqme.isa.nori.drawer.rememberDrawerController
+import frqme.isa.nori.drawer.rememberInstalledApps
+import frqme.isa.nori.ui.home.HomeDock
 import frqme.isa.nori.ui.home.RiceClock
 import frqme.isa.nori.wallpaper.PaletteExtractor
 import frqme.isa.nori.wallpaper.WallpaperCanvas
@@ -61,6 +65,9 @@ fun NoriLauncherRoot(
     val presets = remember { seedPresets() }
     val controller = rememberBeltController()
     val drawerController = rememberDrawerController()
+    // Start the one-time app/icon load at launcher startup, not on first drag.
+    val drawerIconPx = with(density) { 52.dp.toPx().toInt().coerceAtLeast(1) }
+    val apps = rememberInstalledApps(drawerIconPx)
 
     var activeIndex by remember { mutableIntStateOf(0) }
     var rippleTrigger by remember { mutableIntStateOf(0) }
@@ -82,6 +89,10 @@ fun NoriLauncherRoot(
 
     val beltBackActive = remember { mutableStateOf(false) }
     val drawerBackActive = remember { mutableStateOf(false) }
+
+    // Read from the root pointer handler as a stable State holder so the
+    // gesture block never captures a stale null rectangle.
+    val dockBounds = remember { mutableStateOf<Rect?>(null) }
 
     PredictiveBackHandler(enabled = controller.phase != BeltPhase.CLOSED) { events ->
         try {
@@ -127,40 +138,6 @@ fun NoriLauncherRoot(
             grainIntensity = 0f,
         )
 
-        // Zoomed-out, `/` tilted home layer.
-        Box(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val t = controller.progress.value
-                    val scale = 1f - 0.25f * t
-                    scaleX = scale
-                    scaleY = scale
-                    rotationZ = tilt.homeRotationZ * t
-                    rotationY = tilt.homeRotationY * t
-                    cameraDistance = 16f * density.density
-                    // No drawer dim: the frosted sheet supplies its own tint.
-                    alpha = 1f - 0.38f * t
-                },
-        ) {
-            RiceClock(
-                palette = palette,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .padding(top = 44.dp),
-            )
-
-            // Silhouette frost over icons/widgets while the belt is open.
-            // Alpha is read in the layer so no composable enters/leaves per frame.
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = controller.progress.value * 0.05f }
-                    .background(Color.White),
-            )
-        }
-
         // One full-screen surface: long-press opens the belt, vertical drag
         // opens the drawer from anywhere on the home screen.
         if (controller.phase == BeltPhase.CLOSED) {
@@ -169,6 +146,9 @@ fun NoriLauncherRoot(
                     .fillMaxSize()
                     .pointerInput(Unit) {
                         val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+                        // Shorter travel than 0.6 screens: a normal half-screen
+                        // pull now clearly commits while still tracking 1:1.
+                        val dragSpanPx = screenHeightPx * 0.42f
                         coroutineScope {
                             awaitPointerEventScope {
                                 // Stay alive for every gesture. Returning from this
@@ -183,10 +163,23 @@ fun NoriLauncherRoot(
                                     }
                                     val down = downChange!!
 
+                                    // Dock icons own their taps. Skipping the
+                                    // whole gesture here keeps a launch tap
+                                    // from also opening the drawer.
+                                    if (dockBounds.value?.contains(
+                                            down.position.x.toInt(),
+                                            down.position.y.toInt(),
+                                        ) == true
+                                    ) {
+                                        continue
+                                    }
+
                                     var moved = false
                                     var longPressFired = false
                                     var dragging = false
                                     var totalDrag = 0f
+                                    var currentProgress = 0f
+                                    var peakProgress = 0f
                                     var lastY = down.position.y
                                     var lastTime = down.uptimeMillis
                                     var velocity = 0f
@@ -235,8 +228,7 @@ fun NoriLauncherRoot(
                                                 totalDrag = if (drawerClosed) {
                                                     0f
                                                 } else {
-                                                    (1f - drawerController.progress.value) *
-                                                        screenHeightPx * 0.6f
+                                                    (1f - drawerController.progress.value) * dragSpanPx
                                                 }
                                             }
                                             val now = change.uptimeMillis
@@ -244,10 +236,15 @@ fun NoriLauncherRoot(
                                             lastTime = now
                                             velocity = (-dy / dt) * 1000f
                                             totalDrag += -dy
-                                            val maxDrag = screenHeightPx * 0.6f
-                                            val raw = totalDrag / maxDrag +
-                                                (velocity / 5000f).coerceIn(0f, 0.35f)
-                                            drawerController.scrub(raw.coerceIn(0f, 1f))
+                                            // No velocity boost in the visual
+                                            // scrub: the sheet tracks the finger
+                                            // exactly so a reversal can cancel.
+                                            currentProgress =
+                                                (totalDrag / dragSpanPx).coerceIn(0f, 1f)
+                                            if (currentProgress > peakProgress) {
+                                                peakProgress = currentProgress
+                                            }
+                                            drawerController.scrub(currentProgress)
                                             change.consume()
                                         }
 
@@ -265,11 +262,24 @@ fun NoriLauncherRoot(
                                         drawerController.open()
                                     }
                                     if (dragging && drawerController.phase != DrawerPhase.CLOSED) {
-                                        val boost = (velocity / 5000f).coerceIn(0f, 0.35f)
-                                        val finalFraction =
-                                            (totalDrag / (screenHeightPx * 0.6f) + boost)
-                                                .coerceIn(0f, 1f)
-                                        if (finalFraction > 0.1f || velocity > 300f) {
+                                        // A deliberate slide back down cancels
+                                        // the open even when net travel is
+                                        // still above zero.
+                                        val retreat = peakProgress - currentProgress
+                                        // Boost only the settle decision, never
+                                        // the live scrub, so quick flicks open
+                                        // but mid-pull reversals still cancel.
+                                        val flickBoost =
+                                            (velocity / 5000f).coerceIn(0f, 0.28f)
+                                        val settleProgress =
+                                            (currentProgress + flickBoost).coerceIn(0f, 1f)
+                                        val commitOpen = when {
+                                            retreat > 0.1f -> false
+                                            velocity < -220f -> false
+                                            velocity > 260f && settleProgress > 0.18f -> true
+                                            else -> settleProgress >= 0.38f
+                                        }
+                                        if (commitOpen) {
                                             drawerController.open()
                                         } else {
                                             drawerController.close()
@@ -279,6 +289,48 @@ fun NoriLauncherRoot(
                             }
                         }
                     },
+            )
+        }
+
+        // Zoomed-out, `/` tilted home layer.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val t = controller.progress.value
+                    val scale = 1f - 0.25f * t
+                    scaleX = scale
+                    scaleY = scale
+                    rotationZ = tilt.homeRotationZ * t
+                    rotationY = tilt.homeRotationY * t
+                    cameraDistance = 16f * density.density
+                    // No drawer dim: the frosted sheet supplies its own tint.
+                    alpha = 1f - 0.38f * t
+                },
+        ) {
+            RiceClock(
+                palette = palette,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .statusBarsPadding()
+                    .padding(top = 44.dp),
+            )
+
+            // Silhouette frost over icons/widgets while the belt is open.
+            // Alpha is read in the layer so no composable enters/leaves per frame.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = controller.progress.value * 0.05f }
+                    .background(Color.White),
+            )
+
+            HomeDock(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 16.dp),
+                onBounds = { dockBounds.value = it },
             )
         }
 
@@ -307,6 +359,7 @@ fun NoriLauncherRoot(
         // is removed, so it cannot keep eating swipes or long-presses.
         if (drawerController.phase != DrawerPhase.CLOSED) {
             AppDrawer(
+                apps = apps,
                 accent = accent,
                 controller = drawerController,
                 onDismiss = { drawerController.close() },

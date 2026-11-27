@@ -3,14 +3,15 @@ package frqme.isa.nori.drawer
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.graphics.drawable.Drawable
+import androidx.compose.ui.graphics.ImageBitmap
 import java.util.Locale
 
 data class AppInfo(
     val label: String,
     val packageName: String,
     val className: String,
-    val icon: Drawable,
+    // Pre-rasterized off the main thread so composing the grid never stalls.
+    val icon: ImageBitmap,
 ) {
     val searchKey: String = "$label $packageName".lowercase(Locale.getDefault())
 }

@@ -17,7 +17,7 @@ enum class DrawerPhase { CLOSED, OPENING, OPEN, CLOSING }
 
 /**
  * Spring-backed drawer progress. A swipe scrubs the same 0..1 value that
- * drives the sheet translation, wallpaper blur and home-layer dim, so the
+ * drives the sheet translation and wallpaper blur, so the
  * gesture stays glued to the thumb at any velocity.
  */
 class DrawerController(
@@ -29,6 +29,7 @@ class DrawerController(
 
     private var scrubJob: Job? = null
     private var settleJob: Job? = null
+    private var lastScrubTarget = 0f
 
     private fun cancelScrub() {
         scrubJob?.cancel()
@@ -44,6 +45,7 @@ class DrawerController(
         if (phase == DrawerPhase.OPEN) return
         cancelScrub()
         cancelSettle()
+        lastScrubTarget = 1f
         phase = DrawerPhase.OPENING
         settleJob = scope.launch {
             progress.animateTo(
@@ -65,6 +67,7 @@ class DrawerController(
         }
         cancelScrub()
         cancelSettle()
+        lastScrubTarget = 0f
         phase = DrawerPhase.CLOSING
         settleJob = scope.launch {
             progress.animateTo(
@@ -85,8 +88,10 @@ class DrawerController(
         val target = fraction.coerceIn(0f, 1f)
         cancelSettle()
         cancelScrub()
-        // Direction decides the phase, so an upward swipe during a close reopens.
-        phase = if (target >= progress.value) DrawerPhase.OPENING else DrawerPhase.CLOSING
+        // Compare against the previous scrub target, not the Animatable value:
+        // snapTo is dispatched, so reading progress here lags a fast drag.
+        phase = if (target >= lastScrubTarget) DrawerPhase.OPENING else DrawerPhase.CLOSING
+        lastScrubTarget = target
         scrubJob = scope.launch {
             progress.snapTo(target)
         }
