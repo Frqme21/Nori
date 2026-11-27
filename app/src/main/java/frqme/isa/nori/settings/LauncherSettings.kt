@@ -28,6 +28,7 @@ data class LauncherSettings(
     val iconCornerRadius: Float = 14f,
     val activeWallpaperId: String = "wall-1",
     val hiddenWallpaperIds: Set<String> = emptySet(),
+    val homeIconsEnabled: Boolean = false,
 )
 
 class LauncherSettingsStore(context: Context) {
@@ -56,6 +57,7 @@ class LauncherSettingsStore(context: Context) {
                 ?.filter { it.isNotBlank() }
                 ?.toSet()
                 ?: emptySet(),
+            homeIconsEnabled = prefs.getBoolean("homeIconsEnabled", false),
         )
     }
 
@@ -68,6 +70,7 @@ class LauncherSettingsStore(context: Context) {
             .putFloat("iconCornerRadius", settings.iconCornerRadius.coerceIn(0f, 24f))
             .putString("activeWallpaperId", settings.activeWallpaperId)
             .putString("hiddenWallpaperIds", settings.hiddenWallpaperIds.joinToString(","))
+            .putBoolean("homeIconsEnabled", settings.homeIconsEnabled)
             .apply()
         saved = settings
     }

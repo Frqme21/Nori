@@ -71,6 +71,8 @@ import frqme.isa.nori.drawer.rememberDrawerController
 import frqme.isa.nori.drawer.FuzzySearch
 import frqme.isa.nori.drawer.rememberInstalledApps
 import frqme.isa.nori.iconpack.rememberInstalledIconPacks
+import frqme.isa.nori.homeicons.HomeIconLayer
+import frqme.isa.nori.homeicons.rememberHomeIconStore
 import frqme.isa.nori.settings.rememberLauncherSettingsStore
 import frqme.isa.nori.ui.home.DockEditOverlay
 import frqme.isa.nori.ui.home.HomeDock
@@ -203,10 +205,12 @@ fun NoriLauncherRoot(
 
     // Widget editor: edits happen on a draft so Cancel restores the home grid.
     val widgetStore = rememberWidgetSettingsStore()
+    val homeIconStore = rememberHomeIconStore()
     var widgetsEditing by remember { mutableStateOf(false) }
     var widgetDraft by remember { mutableStateOf(widgetStore.saved) }
     var selectedWidgetId by remember { mutableStateOf<String?>(null) }
     val widgetBounds = remember { mutableStateOf<List<Rect>>(emptyList()) }
+    val homeIconBounds = remember { mutableStateOf<List<Rect>>(emptyList()) }
     val widgetsProgress by animateFloatAsState(
         targetValue = if (widgetsEditing) 1f else 0f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
@@ -442,7 +446,8 @@ fun NoriLauncherRoot(
                                     // Widgets own their taps and edit gestures;
                                     // home long-press/drawer must not fire on top.
                                     if (dockBounds.value?.contains(x, y) == true ||
-                                        widgetBounds.value.any { it.contains(x, y) }
+                                        widgetBounds.value.any { it.contains(x, y) } ||
+                                        homeIconBounds.value.any { it.contains(x, y) }
                                     ) {
                                         continue
                                     }
@@ -583,6 +588,19 @@ fun NoriLauncherRoot(
                     alpha = (1f - 0.38f * t) * (1f - e)
                 },
         ) {
+            HomeIconLayer(
+                items = homeIconStore.saved,
+                apps = apps,
+                iconPack = settings.iconPack,
+                iconRadius = settings.iconCornerRadius,
+                packPackage = settings.iconPackPackage,
+                enabled = settings.homeIconsEnabled,
+                onBounds = { homeIconBounds.value = it },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp),
+            )
             WidgetLayer(
                 items = if (widgetsEditing) widgetDraft else widgetStore.saved,
                 apps = apps,
@@ -896,6 +914,9 @@ fun NoriLauncherRoot(
                 hazeState = hazeState,
                 onBack = { settingsOpen = false },
                 onBeltSideToggle = { flipBeltSide() },
+                onHomeIconsToggle = {
+                    settingsStore.save(settingsStore.saved.copy(homeIconsEnabled = !settings.homeIconsEnabled))
+                },
                 onDockVisibleToggle = {
                     settingsStore.save(settingsStore.saved.copy(dockVisible = !settings.dockVisible))
                 },

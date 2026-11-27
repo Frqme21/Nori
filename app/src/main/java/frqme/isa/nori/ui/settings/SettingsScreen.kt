@@ -64,6 +64,7 @@ fun SettingsScreen(
     hazeState: HazeState,
     onBack: () -> Unit,
     onBeltSideToggle: () -> Unit,
+    onHomeIconsToggle: () -> Unit,
     onDockVisibleToggle: () -> Unit,
     iconPacks: List<IconPackInfo>,
     onIconPackChange: (IconPackStyle) -> Unit,
@@ -203,6 +204,14 @@ fun SettingsScreen(
                         },
                         checked = settings.beltSide == TiltDirection.LEFT,
                         onToggle = onBeltSideToggle,
+                    )
+                    SettingsDivider()
+                    SettingsToggleRow(
+                        icon = R.drawable.ic_rail_settings,
+                        title = "Home icons",
+                        subtitle = if (settings.homeIconsEnabled) "Enabled" else "Disabled",
+                        checked = settings.homeIconsEnabled,
+                        onToggle = onHomeIconsToggle,
                     )
                     SettingsDivider()
                     SettingsActionRow(

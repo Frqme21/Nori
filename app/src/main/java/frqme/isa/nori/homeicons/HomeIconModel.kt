@@ -1,0 +1,106 @@
+package frqme.isa.nori.homeicons
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/** Home-screen icon grid uses the same cell grid as widgets. */
+const val HOME_ICON_COLUMNS = 4
+const val HOME_ICON_ROWS = 5
+const val HOME_ICON_MAX_SPAN = 2
+
+data class HomeIconItem(
+    val id: String = UUID.randomUUID().toString(),
+    val packageName: String,
+    val column: Int,
+    val row: Int,
+    val width: Int = 1,
+    val height: Int = 1,
+)
+
+fun HomeIconItem.clamped(): HomeIconItem = copy(
+    width = width.coerceIn(1, HOME_ICON_MAX_SPAN),
+    height = height.coerceIn(1, HOME_ICON_MAX_SPAN),
+    column = column.coerceIn(0, HOME_ICON_COLUMNS - width.coerceIn(1, HOME_ICON_MAX_SPAN)),
+    row = row.coerceIn(0, HOME_ICON_ROWS - height.coerceIn(1, HOME_ICON_MAX_SPAN)),
+)
+
+internal fun overlaps(a: HomeIconItem, b: HomeIconItem): Boolean =
+    a.column < b.column + b.width &&
+        a.column + a.width > b.column &&
+        a.row < b.row + b.height &&
+        a.row + a.height > b.row
+
+internal fun fits(item: HomeIconItem, others: List<HomeIconItem>): Boolean =
+    item.column >= 0 && item.row >= 0 &&
+        item.column + item.width <= HOME_ICON_COLUMNS &&
+        item.row + item.height <= HOME_ICON_ROWS &&
+        others.none { it.id != item.id && overlaps(it, item) }
+
+fun nextFreeIconPosition(items: List<HomeIconItem>): Pair<Int, Int>? {
+    for (row in 0 until HOME_ICON_ROWS) {
+        for (column in 0 until HOME_ICON_COLUMNS) {
+            val probe = HomeIconItem(packageName = "", column = column, row = row)
+            if (fits(probe, items)) return column to row
+        }
+    }
+    return null
+}
+
+class HomeIconStore(context: Context) {
+    private val prefs = context.getSharedPreferences("nori_home_icons", Context.MODE_PRIVATE)
+
+    var saved by mutableStateOf(load())
+        private set
+
+    private fun load(): List<HomeIconItem> {
+        val raw = prefs.getString("items", null) ?: return emptyList()
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { index ->
+                val obj = array.optJSONObject(index) ?: return@mapNotNull null
+                val pkg = obj.optString("packageName")
+                if (pkg.isBlank()) return@mapNotNull null
+                HomeIconItem(
+                    id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
+                    packageName = pkg,
+                    column = obj.optInt("column", 0),
+                    row = obj.optInt("row", 0),
+                    width = obj.optInt("width", 1),
+                    height = obj.optInt("height", 1),
+                ).clamped()
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun save(items: List<HomeIconItem>) {
+        val next = items.map { it.clamped() }
+        val array = JSONArray()
+        next.forEach { item ->
+            array.put(
+                JSONObject()
+                    .put("id", item.id)
+                    .put("packageName", item.packageName)
+                    .put("column", item.column)
+                    .put("row", item.row)
+                    .put("width", item.width)
+                    .put("height", item.height),
+            )
+        }
+        prefs.edit().putString("items", array.toString()).apply()
+        saved = next
+    }
+}
+
+@Composable
+fun rememberHomeIconStore(): HomeIconStore {
+    val context = LocalContext.current
+    return remember(context) { HomeIconStore(context) }
+}
