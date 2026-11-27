@@ -75,11 +75,14 @@ fun SettingsScreen(
     dockPreview: @Composable () -> Unit,
     onOpenDockEditor: () -> Unit,
     onOpenWallpaperManager: () -> Unit,
+    onExportRice: (Boolean) -> Unit,
+    onImportRice: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // While the corner slider is held, peel back the settings glass so the
     // real dock behind it can be seen changing live.
     var previewing by remember { mutableStateOf(false) }
+    var includeWallpapers by remember { mutableStateOf(true) }
     val reveal by animateFloatAsState(
         targetValue = if (previewing) 1f else 0f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
@@ -342,6 +345,32 @@ fun SettingsScreen(
                             onInteractionChange = { previewing = it },
                         )
                     }
+                }
+            }
+
+            item {
+                SettingsSection(title = "Backup & Rice Config", alpha = dimAlpha) {
+                    SettingsToggleRow(
+                        icon = R.drawable.ic_rail_settings,
+                        title = "Include custom wallpapers",
+                        subtitle = if (includeWallpapers) "Included in export" else "Excluded from export",
+                        checked = includeWallpapers,
+                        onToggle = { includeWallpapers = !includeWallpapers },
+                    )
+                    SettingsDivider()
+                    SettingsActionRow(
+                        icon = R.drawable.ic_rail_settings,
+                        title = "Export Rice (.nori)",
+                        subtitle = "Save your setup to a .nori file",
+                        onClick = { onExportRice(includeWallpapers) },
+                    )
+                    SettingsDivider()
+                    SettingsActionRow(
+                        icon = R.drawable.ic_rail_settings,
+                        title = "Import Rice (.nori)",
+                        subtitle = "Restore setup from a .nori file",
+                        onClick = onImportRice,
+                    )
                 }
             }
 

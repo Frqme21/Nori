@@ -2,8 +2,9 @@ package frqme.isa.nori.ui
 
 import androidx.core.view.WindowCompat
 import android.app.Activity
-import android.graphics.Rect
 import android.net.Uri
+import android.graphics.Rect
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -48,6 +49,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,6 +67,19 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileInputStream
+import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import frqme.isa.nori.belt.BeltPhase
@@ -87,6 +102,7 @@ import frqme.isa.nori.homeicons.fits
 import frqme.isa.nori.homeicons.nextFreeIconPosition
 import frqme.isa.nori.homeicons.rememberHomeIconStore
 import frqme.isa.nori.settings.rememberLauncherSettingsStore
+import frqme.isa.nori.settings.IconPackStyle
 import frqme.isa.nori.ui.home.DockEditOverlay
 import frqme.isa.nori.ui.home.HomeDock
 import frqme.isa.nori.ui.home.rememberDockSettingsStore
@@ -96,6 +112,8 @@ import frqme.isa.nori.ui.widgets.WidgetEditorSheet
 import frqme.isa.nori.ui.widgets.WidgetItem
 import frqme.isa.nori.ui.widgets.WidgetLayer
 import frqme.isa.nori.ui.widgets.WidgetType
+import frqme.isa.nori.ui.widgets.WidgetShape
+import frqme.isa.nori.ui.widgets.ClockTheme
 import frqme.isa.nori.ui.widgets.clamped
 import frqme.isa.nori.ui.widgets.nextFreePosition
 import frqme.isa.nori.ui.widgets.rememberWidgetSettingsStore
@@ -106,7 +124,6 @@ import frqme.isa.nori.wallpaper.WallpaperPreset
 import frqme.isa.nori.wallpaper.fallbackWallpaperPreset
 import frqme.isa.nori.wallpaper.WallpaperCanvas
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -138,6 +155,8 @@ fun NoriLauncherRoot(
     val presets = customPresets
     val settingsStore = rememberLauncherSettingsStore()
     val settings = settingsStore.saved
+    val widgetStore = rememberWidgetSettingsStore()
+    val homeIconStore = rememberHomeIconStore()
     val visiblePresets = remember(presets, settings.hiddenWallpaperIds) {
         val visible = presets.filter { it.id !in settings.hiddenWallpaperIds }
         visible.ifEmpty { presets }
@@ -152,6 +171,177 @@ fun NoriLauncherRoot(
             CustomWallpapers.addFromUri(context, it)?.let { newPreset ->
                 customPresets = CustomWallpapers.load(context)
                 settingsStore.save(settingsStore.saved.copy(activeWallpaperId = newPreset.id, hiddenWallpaperIds = settingsStore.saved.hiddenWallpaperIds - newPreset.id))
+            }
+        }
+    }
+
+    var exportIncludeWallpapers by remember { mutableStateOf(true) }
+    val scope = rememberCoroutineScope()
+
+    val exportRiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            try {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    ZipOutputStream(BufferedOutputStream(out)).use { zos ->
+                        // Build rice.json
+                        val rice = JSONObject()
+                        rice.put("version", 1)
+                        // launcher settings
+                        val ls = JSONObject()
+                        val sObj = settingsStore.saved
+                        ls.put("beltSide", sObj.beltSide.name)
+                        ls.put("dockVisible", sObj.dockVisible)
+                        ls.put("iconPack", sObj.iconPack.name)
+                        ls.put("iconPackPackage", sObj.iconPackPackage ?: JSONObject.NULL)
+                        ls.put("iconCornerRadius", sObj.iconCornerRadius.toDouble())
+                        ls.put("activeWallpaperId", sObj.activeWallpaperId)
+                        ls.put("hiddenWallpaperIds", JSONArray(sObj.hiddenWallpaperIds.toList()))
+                        ls.put("homeIconsEnabled", sObj.homeIconsEnabled)
+                        ls.put("homeIconSize", sObj.homeIconSize.toDouble())
+                        ls.put("swipeDownNotifications", sObj.swipeDownNotifications)
+                        rice.put("launcherSettings", ls)
+                        // home icons
+                        val hiPrefs = context.getSharedPreferences("nori_home_icons", Context.MODE_PRIVATE)
+                        rice.put("homeIconsJson", hiPrefs.getString("items", "[]") ?: "[]")
+                        // widgets
+                        val wPrefs = context.getSharedPreferences("nori_widgets", Context.MODE_PRIVATE)
+                        rice.put("widgetsJson", wPrefs.getString("items", "[]") ?: "[]")
+                        // write rice.json
+                        zos.putNextEntry(ZipEntry("rice.json"))
+                        zos.write(rice.toString(2).toByteArray())
+                        zos.closeEntry()
+                        // wallpapers
+                        if (exportIncludeWallpapers) {
+                            val wpDir = File(context.filesDir, "wallpapers")
+                            if (wpDir.exists() && wpDir.isDirectory) {
+                                wpDir.listFiles()?.forEach { f ->
+                                    if (f.isFile) {
+                                        zos.putNextEntry(ZipEntry("wallpapers/" + f.name))
+                                        FileInputStream(f).use { fis -> fis.copyTo(zos) }
+                                        zos.closeEntry()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    val importRiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch(Dispatchers.IO) {
+            try {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    ZipInputStream(BufferedInputStream(input)).use { zis ->
+                        var entry = zis.nextEntry
+                        var riceJsonStr: String? = null
+                        while (entry != null) {
+                            val name = entry.name
+                            if (name == "rice.json") {
+                                riceJsonStr = zis.readBytes().toString(Charsets.UTF_8)
+                            } else if (name.startsWith("wallpapers/") && !entry.isDirectory) {
+                                val safeName = File(name).name
+                                if (safeName.isNotBlank() && !safeName.contains("..")) {
+                                    val wpDir = File(context.filesDir, "wallpapers")
+                                    wpDir.mkdirs()
+                                    val outFile = File(wpDir, safeName)
+                                    outFile.outputStream().use { fos -> zis.copyTo(fos) }
+                                }
+                            }
+                            zis.closeEntry()
+                            entry = zis.nextEntry
+                        }
+                        if (riceJsonStr != null) {
+                            val rice = JSONObject(riceJsonStr)
+                            // restore launcher settings
+                            if (rice.has("launcherSettings")) {
+                                val ls = rice.getJSONObject("launcherSettings")
+                                val newSettings = settingsStore.saved.copy(
+                                    beltSide = runCatching { TiltDirection.valueOf(ls.optString("beltSide", "RIGHT")) }.getOrDefault(TiltDirection.RIGHT),
+                                    dockVisible = ls.optBoolean("dockVisible", true),
+                                    iconPack = runCatching { IconPackStyle.valueOf(ls.optString("iconPack", "SYSTEM")) }.getOrDefault(IconPackStyle.SYSTEM),
+                                    iconPackPackage = if (ls.isNull("iconPackPackage")) null else ls.optString("iconPackPackage"),
+                                    iconCornerRadius = ls.optDouble("iconCornerRadius", 14.0).toFloat(),
+                                    activeWallpaperId = ls.optString("activeWallpaperId", "wall-1"),
+                                    hiddenWallpaperIds = runCatching {
+                                        val arr = ls.optJSONArray("hiddenWallpaperIds") ?: JSONArray()
+                                        (0 until arr.length()).map { arr.getString(it) }.toSet()
+                                    }.getOrDefault(emptySet()),
+                                    homeIconsEnabled = ls.optBoolean("homeIconsEnabled", false),
+                                    homeIconSize = ls.optDouble("homeIconSize", 48.0).toFloat(),
+                                    swipeDownNotifications = ls.optBoolean("swipeDownNotifications", true),
+                                )
+                                settingsStore.save(newSettings)
+                            }
+                            // restore home icons
+                            if (rice.has("homeIconsJson")) {
+                                runCatching {
+                                    val raw = rice.optString("homeIconsJson", "[]")
+                                    val arr = JSONArray(raw)
+                                    val items = (0 until arr.length()).mapNotNull { i: Int ->
+                                        val obj = arr.optJSONObject(i) ?: return@mapNotNull null
+                                        val pkg = obj.optString("packageName")
+                                        if (pkg.isBlank()) return@mapNotNull null
+                                        HomeIconItem(
+                                            id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
+                                            packageName = pkg,
+                                            column = obj.optInt("column", 0),
+                                            row = obj.optInt("row", 0),
+                                            width = obj.optInt("width", 1),
+                                            height = obj.optInt("height", 1),
+                                        ).clamped()
+                                    }
+                                    homeIconStore.save(items)
+                                }
+                            }
+                            // restore widgets
+                            if (rice.has("widgetsJson")) {
+                                runCatching {
+                                    val raw = rice.optString("widgetsJson", "[]")
+                                    val arr = JSONArray(raw)
+                                    val items = (0 until arr.length()).mapNotNull { i: Int ->
+                                        val obj = arr.optJSONObject(i) ?: return@mapNotNull null
+                                        val type = runCatching { WidgetType.valueOf(obj.optString("type", WidgetType.CLOCK.name)) }.getOrNull() ?: return@mapNotNull null
+                                        WidgetItem(
+                                            id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
+                                            type = type,
+                                            column = obj.optInt("column", 0),
+                                            row = obj.optInt("row", 0),
+                                            width = obj.optInt("width", type.defaultWidth),
+                                            height = obj.optInt("height", type.defaultHeight),
+                                            shape = runCatching { WidgetShape.valueOf(obj.optString("shape", WidgetShape.SOFT.name)) }.getOrDefault(WidgetShape.SOFT),
+                                            cornerRadius = obj.optDouble("cornerRadius", 20.0).toFloat(),
+                                            clockTheme = runCatching { ClockTheme.valueOf(obj.optString("clockTheme", ClockTheme.PAPER.name)) }.getOrDefault(ClockTheme.PAPER),
+                                            clockScale = obj.optDouble("clockScale", 1.0).toFloat(),
+                                            clockGlass = obj.optBoolean("clockGlass", false),
+                                            clockBlur = obj.optDouble("clockBlur", 16.0).toFloat(),
+                                            showTime = obj.optBoolean("showTime", true),
+                                            showDate = obj.optBoolean("showDate", true),
+                                            showSeconds = obj.optBoolean("showSeconds", false),
+                                            showArtwork = obj.optBoolean("showArtwork", true),
+                                            showMediaInfo = obj.optBoolean("showMediaInfo", true),
+                                            showMediaControls = obj.optBoolean("showMediaControls", true),
+                                            showShortcutLabels = obj.optBoolean("showShortcutLabels", false),
+                                            shortcutPackages = obj.optJSONArray("shortcutPackages")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct().take(4) } ?: emptyList(),
+                                        ).clamped()
+                                    }
+                                    widgetStore.save(items)
+                                }
+                            }
+                            // reload UI state on main thread
+                            withContext(Dispatchers.Main) {
+                                customPresets = CustomWallpapers.load(context)
+                            }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
             }
         }
     }
@@ -246,8 +436,6 @@ fun NoriLauncherRoot(
     }
 
     // Widget editor: edits happen on a draft so Cancel restores the home grid.
-    val widgetStore = rememberWidgetSettingsStore()
-    val homeIconStore = rememberHomeIconStore()
     var widgetsEditing by remember { mutableStateOf(false) }
     var widgetDraft by remember { mutableStateOf(widgetStore.saved) }
     var selectedWidgetId by remember { mutableStateOf<String?>(null) }
@@ -1059,6 +1247,11 @@ fun NoriLauncherRoot(
                     beginDockEdit()
                 },
                 onOpenWallpaperManager = { openWallpaperManager(fromSettings = true) },
+                onExportRice = { includeWallpapers ->
+                    exportIncludeWallpapers = includeWallpapers
+                    exportRiceLauncher.launch("setup.nori")
+                },
+                onImportRice = { importRiceLauncher.launch(arrayOf("*/*")) },
                 modifier = Modifier.fillMaxSize(),
             )
         }
