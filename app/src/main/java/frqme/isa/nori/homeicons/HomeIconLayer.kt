@@ -163,31 +163,6 @@ fun HomeIconLayer(
                             (pos.x + s.width).toInt(),
                             (pos.y + s.height).toInt(),
                         )
-                    }
-                    .pointerInput(item.id, movingId) {
-                        if (movingId != item.id) return@pointerInput
-                        var startCol = item.column
-                        var startRow = item.row
-                        var totalX = 0f
-                        var totalY = 0f
-                        detectDragGestures(
-                            onDragStart = {
-                                startCol = item.column
-                                startRow = item.row
-                                totalX = 0f
-                                totalY = 0f
-                            },
-                            onDrag = { change, amount ->
-                                change.consume()
-                                totalX += amount.x
-                                totalY += amount.y
-                                val newCol = (startCol + (totalX / cellPxW).roundToInt()).coerceIn(0, HOME_ICON_COLUMNS - item.width)
-                                val newRow = (startRow + (totalY / cellPxH).roundToInt()).coerceIn(0, HOME_ICON_ROWS - item.height)
-                                onMove(item.id, newCol, newRow)
-                            },
-                            onDragEnd = { movingId = null },
-                            onDragCancel = { movingId = null },
-                        )
                     },
                 contentAlignment = Alignment.Center,
             ) {
@@ -237,6 +212,10 @@ fun HomeIconLayer(
                                             }
                                             var menuShown = false
                                             var didMove = false
+                                            var startCol = item.column
+                                            var startRow = item.row
+                                            var totalX = 0f
+                                            var totalY = 0f
                                             val menuJob = scope.launch {
                                                 delay(400L)
                                                 if (!didMove && resizingId == null) {
@@ -251,17 +230,30 @@ fun HomeIconLayer(
                                                     showMenu = false
                                                     movingId = item.id
                                                     didMove = true
+                                                    startCol = item.column
+                                                    startRow = item.row
+                                                    totalX = 0f
+                                                    totalY = 0f
                                                 }
                                             }
                                             try {
                                                 do {
                                                     val ev = awaitPointerEvent()
                                                     val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (didMove) {
+                                                        ch.consume()
+                                                        totalX += (ch.position.x - ch.previousPosition.x)
+                                                        totalY += (ch.position.y - ch.previousPosition.y)
+                                                        val newCol = (startCol + (totalX / cellPxW).roundToInt()).coerceIn(0, HOME_ICON_COLUMNS - item.width)
+                                                        val newRow = (startRow + (totalY / cellPxH).roundToInt()).coerceIn(0, HOME_ICON_ROWS - item.height)
+                                                        onMove(item.id, newCol, newRow)
+                                                    }
                                                     if (!ch.pressed) break
                                                 } while (true)
                                             } finally {
                                                 menuJob.cancel()
                                                 moveJob.cancel()
+                                                if (didMove) movingId = null
                                             }
                                             if (!menuShown && !didMove && movingId != item.id && resizingId == null) {
                                                 launchApp(context, app)
@@ -304,6 +296,10 @@ fun HomeIconLayer(
                                             }
                                             var menuShown = false
                                             var didMove = false
+                                            var startCol = item.column
+                                            var startRow = item.row
+                                            var totalX = 0f
+                                            var totalY = 0f
                                             val menuJob = scope.launch {
                                                 delay(400L)
                                                 if (!didMove && resizingId == null) {
@@ -318,17 +314,30 @@ fun HomeIconLayer(
                                                     showMenu = false
                                                     movingId = item.id
                                                     didMove = true
+                                                    startCol = item.column
+                                                    startRow = item.row
+                                                    totalX = 0f
+                                                    totalY = 0f
                                                 }
                                             }
                                             try {
                                                 do {
                                                     val ev = awaitPointerEvent()
                                                     val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (didMove) {
+                                                        ch.consume()
+                                                        totalX += (ch.position.x - ch.previousPosition.x)
+                                                        totalY += (ch.position.y - ch.previousPosition.y)
+                                                        val newCol = (startCol + (totalX / cellPxW).roundToInt()).coerceIn(0, HOME_ICON_COLUMNS - item.width)
+                                                        val newRow = (startRow + (totalY / cellPxH).roundToInt()).coerceIn(0, HOME_ICON_ROWS - item.height)
+                                                        onMove(item.id, newCol, newRow)
+                                                    }
                                                     if (!ch.pressed) break
                                                 } while (true)
                                             } finally {
                                                 menuJob.cancel()
                                                 moveJob.cancel()
+                                                if (didMove) movingId = null
                                             }
                                             if (!menuShown && !didMove && movingId != item.id && resizingId == null) {
                                                 launchApp(context, app)
@@ -375,14 +384,6 @@ fun HomeIconLayer(
                                 }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                         ) { Text("Remove from Home", color = Color.White, fontSize = 11.sp) }
-                        Box(
-                            Modifier
-                                .clickable {
-                                    showMenu = false
-                                    movingId = item.id
-                                }
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                        ) { Text("Move", color = Color.White, fontSize = 11.sp) }
                         Box(
                             Modifier
                                 .clickable {
