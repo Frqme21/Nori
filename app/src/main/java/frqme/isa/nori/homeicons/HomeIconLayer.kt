@@ -59,6 +59,7 @@ import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import frqme.isa.nori.folders.FolderPreview
 import frqme.isa.nori.settings.IconPackStyle
+import frqme.isa.nori.ui.press.pressScale
 
 
 private fun sampleBackgroundColor(icon: androidx.compose.ui.graphics.ImageBitmap): Color {
@@ -189,6 +190,7 @@ fun HomeIconLayer(
                     val folderMod = Modifier
                         .fillMaxSize()
                         .padding(6.dp)
+                        .pressScale()
                         .clip(folderShape)
                         .then(
                             if (hazeState != null) Modifier.hazeEffect(
@@ -290,6 +292,7 @@ fun HomeIconLayer(
                             Modifier
                                 .fillMaxSize()
                                 .padding(4.dp)
+                                .pressScale()
                                 .clip(RoundedCornerShape(iconRadius.dp))
                                 .pointerInput(item.id, resizingId) {
                                     awaitPointerEventScope {
@@ -369,6 +372,7 @@ fun HomeIconLayer(
                             Modifier
                                 .fillMaxSize()
                                 .padding(4.dp)
+                                .pressScale()
                                 .clip(RoundedCornerShape(iconRadius.dp))
                                 .background(bg)
                                 .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(iconRadius.dp))

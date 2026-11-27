@@ -57,13 +57,11 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
 import frqme.isa.nori.drawer.AppInfo
 import frqme.isa.nori.drawer.launchApp
 import frqme.isa.nori.homeicons.HomeIconItem
 import frqme.isa.nori.settings.IconPackStyle
+import frqme.isa.nori.ui.glass.NoriGlassCard
 
 private val CardShape = RoundedCornerShape(28.dp)
 
@@ -83,6 +81,7 @@ fun FolderPopup(
     iconRadius: Float,
     packPackage: String?,
     hazeState: HazeState? = null,
+    accent: Color = Color.White,
     onUpdate: (String, List<String>) -> Unit = { _, _ -> },
     onDismiss: () -> Unit = {},
 ) {
@@ -231,8 +230,15 @@ fun FolderPopup(
                         cardSize = IntSize(bounds.width.toInt(), bounds.height.toInt())
                     },
             ) {
-                Box(
-                    Modifier
+                NoriGlassCard(
+                    hazeState = hazeState,
+                    shape = CardShape,
+                    tint = Color(0xFF141824),
+                    opacity = 0.5f,
+                    blurRadius = 20.dp,
+                    accent = accent,
+                    onClick = {},
+                    modifier = Modifier
                         .fillMaxWidth()
                         // The card starts life as the folder tile and grows out of
                         // it on all four sides into the screen centre.
@@ -254,26 +260,7 @@ fun FolderPopup(
                                 scaleY = scale
                                 alpha = p
                             }
-                        }
-                        .clip(CardShape)
-                        .then(
-                            if (hazeState != null) Modifier.hazeEffect(
-                                state = hazeState,
-                                style = HazeStyle(
-                                    backgroundColor = Color.Transparent,
-                                    tint = HazeTint(Color(0xFF141824).copy(alpha = 0.62f)),
-                                    blurRadius = 20.dp,
-                                    noiseFactor = 0f,
-                                ),
-                            ) else Modifier.background(Color(0xFF141824).copy(alpha = 0.72f))
-                        )
-                        .border(0.75.dp, Color.White.copy(alpha = 0.14f), CardShape)
-                        .padding(horizontal = 12.dp, vertical = 14.dp)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {},
-                        ),
+                        },
                 ) {
                     val gridApps = if (adding) apps else folderApps
                     // Apps settle in only after the card has opened up, so the
@@ -285,6 +272,7 @@ fun FolderPopup(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 14.dp)
                             .heightIn(max = gridMaxHeight)
                             .graphicsLayer {
                                 val a = ((progress.value - 0.35f) / 0.5f).coerceIn(0f, 1f)

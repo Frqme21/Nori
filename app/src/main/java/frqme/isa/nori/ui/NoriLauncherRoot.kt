@@ -998,6 +998,7 @@ fun NoriLauncherRoot(
             iconRadius = settings.iconCornerRadius,
             packPackage = settings.iconPackPackage,
             hazeState = hazeState,
+            accent = accent,
             // Folders may hold any number of apps while the popup is open; the
             // one-or-none case is settled on close so the picker never vanishes
             // mid-edit.
@@ -1173,6 +1174,7 @@ fun NoriLauncherRoot(
                     iconRadius = settings.iconCornerRadius,
                     packPackage = settings.iconPackPackage,
                     hazeState = hazeState,
+                    accent = accent,
                     onSelect = { selectedWidgetId = it },
                     onAdd = { addWidget(it) },
                     onChange = { updateWidget(it) },
@@ -1318,6 +1320,7 @@ fun NoriLauncherRoot(
             SettingsScreen(
                 settings = settings,
                 hazeState = hazeState,
+                accent = accent,
                 onBack = { settingsOpen = false },
                 onBeltSideToggle = { flipBeltSide() },
                 onHomeIconsToggle = {

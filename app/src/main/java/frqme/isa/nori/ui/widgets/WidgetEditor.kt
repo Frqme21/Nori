@@ -32,22 +32,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
 import frqme.isa.nori.R
 import frqme.isa.nori.drawer.AppInfo
 import frqme.isa.nori.drawer.FuzzySearch
 import frqme.isa.nori.settings.IconPackStyle
+import frqme.isa.nori.ui.glass.NoriGlassCard
 import frqme.isa.nori.ui.home.GlassSlider
 import kotlin.math.roundToInt
 
@@ -89,6 +85,7 @@ fun WidgetEditorSheet(
     iconRadius: Float,
     packPackage: String?,
     hazeState: HazeState,
+    accent: Color = Color.White,
     onSelect: (String) -> Unit,
     onAdd: (WidgetType) -> Unit,
     onChange: (WidgetItem) -> Unit,
@@ -107,37 +104,14 @@ fun WidgetEditorSheet(
             .fillMaxWidth()
             .height(320.dp),
     ) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .border(
-                    0.75.dp,
-                    Color.White.copy(alpha = 0.24f),
-                    RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-                )
-                .hazeEffect(
-                    state = hazeState,
-                    style = HazeStyle(
-                        backgroundColor = Color.Transparent,
-                        tint = HazeTint(Color(0xFF0B101B).copy(alpha = 0.52f)),
-                        blurRadius = 22.dp,
-                        noiseFactor = 0f,
-                    ),
-                ),
-        )
-        Box(
-            Modifier
-                .fillMaxSize()
-                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0xFF141824).copy(alpha = 0.3f),
-                            Color(0xFF080C14).copy(alpha = 0.36f),
-                        ),
-                    ),
-                ),
+        NoriGlassCard(
+            hazeState = hazeState,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            tint = Color(0xFF0B101B),
+            opacity = 0.42f,
+            blurRadius = 22.dp,
+            accent = accent,
+            modifier = Modifier.fillMaxSize(),
         )
 
         Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {

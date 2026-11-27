@@ -41,15 +41,14 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
-import dev.chrisbanes.haze.HazeStyle
-import dev.chrisbanes.haze.HazeTint
-import dev.chrisbanes.haze.hazeEffect
 import frqme.isa.nori.R
+import frqme.isa.nori.ui.glass.NoriGlassCard
 import frqme.isa.nori.belt.TiltDirection
 import frqme.isa.nori.iconpack.IconPackInfo
 import frqme.isa.nori.settings.IconPackStyle
@@ -62,6 +61,7 @@ import kotlin.math.roundToInt
 fun SettingsScreen(
     settings: LauncherSettings,
     hazeState: HazeState,
+    accent: Color = Color.White,
     onBack: () -> Unit,
     onBeltSideToggle: () -> Unit,
     onHomeIconsToggle: () -> Unit,
@@ -95,31 +95,16 @@ fun SettingsScreen(
     )
 
     Box(modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .hazeEffect(
-                    state = hazeState,
-                    style = HazeStyle(
-                        backgroundColor = Color.Transparent,
-                        tint = HazeTint(Color(0xFF070B14).copy(alpha = if (previewing) 0f else 0.5f)),
-                        blurRadius = if (previewing) 0.dp else 24.dp,
-                        noiseFactor = 0f,
-                    ),
-                ),
-        )
-        Box(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = if (previewing) 0f else 1f }
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0xFF0A0E17).copy(alpha = 0.34f),
-                            Color(0xFF05070C).copy(alpha = 0.62f),
-                        ),
-                    ),
-                ),
+        NoriGlassCard(
+            hazeState = hazeState,
+            shape = RectangleShape,
+            tint = Color(0xFF070B14),
+            opacity = if (previewing) 0f else 0.46f,
+            blurRadius = if (previewing) 0.dp else 24.dp,
+            accent = accent,
+            // A hairline would ring the whole screen; the sheet is edge-to-edge.
+            borderWidth = 0.dp,
+            modifier = Modifier.fillMaxSize(),
         )
 
         // Keeps home gestures from firing through empty areas while this

@@ -57,6 +57,7 @@ import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import frqme.isa.nori.settings.IconPackStyle
+import frqme.isa.nori.ui.glass.NoriGlassCard
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 
@@ -239,28 +240,25 @@ fun AppDrawer(
 
             // Floating rounded search pill with just enough fill to read
             // against the frosted sheet.
-            Box(
-                Modifier
+            NoriGlassCard(
+                hazeState = hazeState,
+                shape = RoundedCornerShape(24.dp),
+                tint = Color.White,
+                opacity = 0.1f,
+                blurRadius = 12.dp,
+                accent = accent,
+                borderWidth = 0.5.dp,
+                modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .hazeEffect(
-                        state = hazeState,
-                        style = HazeStyle(
-                            backgroundColor = Color.Transparent,
-                            tint = HazeTint(Color.White.copy(alpha = 0.1f)),
-                            blurRadius = 12.dp,
-                            noiseFactor = 0f,
-                        ),
-                    )
-                    .border(0.5.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(24.dp))
-                    .padding(horizontal = 14.dp),
-                contentAlignment = Alignment.CenterStart,
+                    .height(48.dp),
             ) {
                 BasicTextField(
                     value = query,
                     onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp)
+                        .align(Alignment.CenterStart),
                     singleLine = true,
                     enabled = ready,
                     textStyle = LocalTextStyle.current.copy(

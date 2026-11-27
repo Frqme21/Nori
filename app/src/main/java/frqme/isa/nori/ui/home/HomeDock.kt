@@ -40,6 +40,7 @@ import dev.chrisbanes.haze.hazeEffect
 import frqme.isa.nori.drawer.AppInfo
 import frqme.isa.nori.drawer.launchApp
 import frqme.isa.nori.settings.IconPackStyle
+import frqme.isa.nori.ui.press.pressScale
 import frqme.isa.nori.wallpaper.WallpaperPreset
 import kotlin.math.roundToInt
 
@@ -170,6 +171,7 @@ fun GlassDockPill(
                     Box(
                         modifier = Modifier
                             .size(44.dp)
+                            .pressScale(enabled = !editing)
                             .graphicsLayer {
                                 alpha = if (draggingIndex == index) 0.35f else 1f
                                 val lift = if (draggingIndex == index) 1.12f else 1f
