@@ -13,18 +13,11 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -36,9 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,7 +46,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import frqme.isa.nori.R
 import kotlinx.coroutines.delay
@@ -67,6 +57,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
+import frqme.isa.nori.folders.FolderPreview
 import frqme.isa.nori.settings.IconPackStyle
 
 
@@ -129,7 +120,7 @@ fun HomeIconLayer(
     onRemove: (String) -> Unit = {},
     onResize: (String, Int, Int) -> Unit = { _, _, _ -> },
     onMove: (String, Int, Int) -> Unit = { _, _, _ -> },
-    onUpdateFolder: (String, String, List<String>) -> Unit = { _, _, _ -> },
+    onOpenFolder: (String, Rect) -> Unit = { _, _ -> },
 ) {
     if (!enabled) return
     val context = LocalContext.current
@@ -144,7 +135,6 @@ fun HomeIconLayer(
 
     var resizingId by remember { mutableStateOf<String?>(null) }
     var movingId by remember { mutableStateOf<String?>(null) }
-    var openFolderId by remember { mutableStateOf<String?>(null) }
     val density = LocalDensity.current
     BoxWithConstraints(
         modifier
@@ -272,44 +262,17 @@ fun HomeIconLayer(
                                         if (didMove) movingId = null
                                     }
                                     if (!menuShown && !didMove && movingId != item.id && resizingId == null) {
-                                        openFolderId = item.id
+                                        onOpenFolder(item.id, bounds[item.id] ?: Rect(0,0,0,0))
                                     }
                                 }
                             }
                         }
                     Box(folderMod, contentAlignment = Alignment.Center) {
-                        if (!isExpanded) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    for (i in 0 until 2) {
-                                        val bmp = folderIconsBmps.getOrNull(i)
-                                        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                                            if (bmp != null) Image(bitmap = bmp, contentDescription = null, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)))
-                                        }
-                                    }
-                                }
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    for (i in 2 until 4) {
-                                        val bmp = folderIconsBmps.getOrNull(i)
-                                        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                                            if (bmp != null) Image(bitmap = bmp, contentDescription = null, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(6.dp)))
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                folderIconsBmps.chunked(2).take(2).forEach { rowIcons ->
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        rowIcons.forEach { bmp ->
-                                            Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-                                                Image(bitmap = bmp, contentDescription = null, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(8.dp)))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        FolderPreview(
+                            icons = folderIconsBmps,
+                            iconCorner = iconRadius,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
                 } else if (app == null) {
                     Box(
@@ -564,168 +527,6 @@ fun HomeIconLayer(
                     }
                 }
             }
-        }
-       }
-
-    // Folder popup (Murine-like: grid of app icons + editable name footer)
-    openFolderId?.let { fid ->
-        val folderItem = items.firstOrNull { it.id == fid && it.isFolder }
-        if (folderItem != null) {
-            var editedName by remember(folderItem.id) { mutableStateOf(folderItem.folderName) }
-            var showAddPicker by remember(folderItem.id) { mutableStateOf(false) }
-            // Auto-save name on change (debounced feel not needed, simple)
-            LaunchedEffect(editedName) {
-                if (editedName != folderItem.folderName && editedName.isNotBlank()) {
-                    // small delay not necessary; just update when user types? Or save on blur - easier to save on close/save button; but Murine saves on edit. Let's save via button for now is fine, but better UX is auto. But keep simple: add a Save implicit by TextButton or just rely on user. Let us also save when leaving? Simpler: keep "Save name" button as before, and also update on every change is risky. So keep as is.
-                }
-            }
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.5f))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = { openFolderId = null }
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(
-                    Modifier
-                        .padding(24.dp)
-                        .widthIn(max = 340.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .then(
-                            if (hazeState != null) Modifier.hazeEffect(
-                                state = hazeState,
-                                style = HazeStyle(
-                                    backgroundColor = Color.Transparent,
-                                    tint = HazeTint(Color(0xFF1A1D2B).copy(alpha = 0.65f)),
-                                    blurRadius = 20.dp,
-                                    noiseFactor = 0f,
-                                ),
-                            ) else Modifier.background(Color(0xFF1A1D2B))
-                        )
-                        .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(24.dp))
-                        .padding(16.dp)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = {}
-                        )
-                ) {
-                    // Grid of apps (Murine-like)
-                    val folderApps = folderItem.folderPackages.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        folderApps.chunked(4).forEach { rowApps ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                                rowApps.forEach { appInfo ->
-                                    Column(
-                                        modifier = Modifier
-                                            .width(64.dp)
-                                            .combinedClickable(
-                                                onClick = {
-                                                    launchApp(context, appInfo)
-                                                    openFolderId = null
-                                                },
-                                                onLongClick = {
-                                                    val newPkgs = folderItem.folderPackages - appInfo.packageName
-                                                    onUpdateFolder(folderItem.id, editedName.ifBlank { "Folder" }, newPkgs)
-                                                },
-                                            ),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                    ) {
-                                        Image(
-                                            bitmap = appInfo.displayIcon(iconPack, packPackage),
-                                            contentDescription = appInfo.label,
-                                            modifier = Modifier
-                                                .size(52.dp)
-                                                .clip(RoundedCornerShape(iconRadius.dp)),
-                                        )
-                                        Text(
-                                            text = appInfo.label,
-                                            color = Color.White.copy(alpha = 0.9f),
-                                            fontSize = 10.sp,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.padding(top = 4.dp),
-                                        )
-                                    }
-                                }
-                                // fill empty space if row not full
-                                repeat(4 - rowApps.size) {
-                                    Box(Modifier.width(64.dp))
-                                }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(16.dp))
-                    // Footer: name + actions (Murine style)
-                    OutlinedTextField(
-                        value = editedName,
-                        onValueChange = { editedName = it },
-                        label = { Text("Folder name") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { showAddPicker = true }) { Text("+ Add") }
-                        Row {
-                            TextButton(onClick = {
-                                // remove last? no, better show remove via long press; for simplicity add a small hint. Or just close.
-                                onUpdateFolder(folderItem.id, editedName.ifBlank { "Folder" }, folderItem.folderPackages)
-                                openFolderId = null
-                            }) { Text("Done") }
-                        }
-                    }
-                }
-            }
-            if (showAddPicker) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.5f))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = { showAddPicker = false }
-                        ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        Modifier
-                            .padding(24.dp)
-                            .widthIn(max = 300.dp)
-                            .clip(RoundedCornerShape(20.dp))
-                            .then(
-                                if (hazeState != null) Modifier.hazeEffect(
-                                    state = hazeState,
-                                    style = HazeStyle(
-                                        backgroundColor = Color.Transparent,
-                                        tint = HazeTint(Color(0xFF1A1D2B).copy(alpha = 0.65f)),
-                                        blurRadius = 20.dp,
-                                        noiseFactor = 0f,
-                                    ),
-                                ) else Modifier.background(Color(0xFF1A1D2B))
-                            )
-                            .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(20.dp))
-                            .padding(16.dp)
-                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
-                    ) {
-                        Text("Add to folder", color = Color.White, fontSize = 16.sp)
-                        apps.filter { it.packageName !in folderItem.folderPackages }.take(30).forEach { appInfo ->
-                            TextButton(onClick = {
-                                val newPkgs = folderItem.folderPackages + appInfo.packageName
-                                onUpdateFolder(folderItem.id, editedName.ifBlank { "Folder" }, newPkgs)
-                                showAddPicker = false
-                            }) { Text(appInfo.label, color = Color.White) }
-                        }
-                        TextButton(onClick = { showAddPicker = false }) { Text("Cancel") }
-                    }
-                }
-            }
-        } else {
-            openFolderId = null
         }
     }
 }

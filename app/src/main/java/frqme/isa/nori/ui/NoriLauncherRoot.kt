@@ -10,6 +10,7 @@ import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -54,6 +55,8 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -93,6 +96,7 @@ import frqme.isa.nori.drawer.DrawerPhase
 import frqme.isa.nori.drawer.rememberDrawerController
 import frqme.isa.nori.drawer.FuzzySearch
 import frqme.isa.nori.drawer.rememberInstalledApps
+import frqme.isa.nori.folders.FolderPopup
 import frqme.isa.nori.iconpack.rememberInstalledIconPacks
 import frqme.isa.nori.homeicons.HOME_ICON_MAX_SPAN
 import frqme.isa.nori.homeicons.HomeIconItem
@@ -446,6 +450,8 @@ fun NoriLauncherRoot(
     var selectedWidgetId by remember { mutableStateOf<String?>(null) }
     val widgetBounds = remember { mutableStateOf<List<Rect>>(emptyList()) }
     val homeIconBounds = remember { mutableStateOf<List<Rect>>(emptyList()) }
+    var openFolderId by remember { mutableStateOf<String?>(null) }
+    var openFolderRect by remember { mutableStateOf<android.graphics.Rect?>(null) }
     val widgetsProgress by animateFloatAsState(
         targetValue = if (widgetsEditing) 1f else 0f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
@@ -623,6 +629,11 @@ fun NoriLauncherRoot(
         if (!settings.dockVisible) dockBounds.value = null
     }
 
+    // Folders blur the screen behind their popup so the card reads cleanly.
+    val folderBlur by animateDpAsState(
+        targetValue = if (openFolderId != null) 20.dp else 0.dp,
+    )
+
     Box(modifier.fillMaxSize()) {
         Box(
             Modifier
@@ -633,6 +644,13 @@ fun NoriLauncherRoot(
                     scaleX = 1f
                     scaleY = 1f
                 }
+                .then(
+                    if (folderBlur > 0.dp) {
+                        Modifier.blur(folderBlur, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                    } else {
+                        Modifier
+                    },
+                )
                 .hazeSource(state = hazeState),
         ) {
             if (activePreset != null) {
@@ -831,6 +849,13 @@ fun NoriLauncherRoot(
         Box(
             Modifier
                 .fillMaxSize()
+                .then(
+                    if (folderBlur > 0.dp) {
+                        Modifier.blur(folderBlur, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                    } else {
+                        Modifier
+                    },
+                )
                 .graphicsLayer {
                     val t = controller.progress.value
                     val e = editProgress
@@ -923,10 +948,7 @@ fun NoriLauncherRoot(
                         homeIconStore.save(current.map { if (it.id == id) moved else it })
                     }
                 },
-                onUpdateFolder = { id, name, pkgs ->
-                    val current = homeIconStore.saved
-                    homeIconStore.save(current.map { if (it.id == id) it.copy(folderName = name, folderPackages = pkgs) else it })
-                },
+                onOpenFolder = { id, rect -> openFolderId = id; openFolderRect = rect },
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
@@ -965,6 +987,57 @@ fun NoriLauncherRoot(
                 }
             }
         }
+
+        // Folder popup. Grows out of the tile and edits the folder in place.
+        FolderPopup(
+            open = openFolderId != null,
+            folder = openFolderId?.let { fid -> homeIconStore.saved.firstOrNull { it.id == fid && it.isFolder } },
+            tileRect = openFolderRect,
+            apps = apps,
+            iconPack = settings.iconPack,
+            iconRadius = settings.iconCornerRadius,
+            packPackage = settings.iconPackPackage,
+            hazeState = hazeState,
+            // Folders may hold any number of apps while the popup is open; the
+            // one-or-none case is settled on close so the picker never vanishes
+            // mid-edit.
+            onUpdate = { name, packages ->
+                val id = openFolderId ?: return@FolderPopup
+                homeIconStore.save(
+                    homeIconStore.saved.map {
+                        if (it.id == id) it.copy(folderName = name, folderPackages = packages) else it
+                    },
+                )
+            },
+            onDismiss = {
+                val id = openFolderId
+                val folder = homeIconStore.saved.firstOrNull { it.id == id }
+                if (id != null && folder != null && folder.folderPackages.size < 2) {
+                    homeIconStore.save(
+                        if (folder.folderPackages.isEmpty()) {
+                            // An emptied folder has nothing left to show.
+                            homeIconStore.saved.filterNot { it.id == id }
+                        } else {
+                            // Like Launcher3: a one-app folder becomes a plain icon.
+                            homeIconStore.saved.map {
+                                if (it.id == id) {
+                                    it.copy(
+                                        packageName = folder.folderPackages.first(),
+                                        isFolder = false,
+                                        folderName = "Folder",
+                                        folderPackages = emptyList(),
+                                    )
+                                } else {
+                                    it
+                                }
+                            }
+                        },
+                    )
+                }
+                openFolderId = null
+                openFolderRect = null
+            },
+        )
 
         // Compose by phase, not by progress: a stale progress value must never
         // leave an invisible full-screen touch layer behind.
