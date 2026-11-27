@@ -148,8 +148,10 @@ fun AppDrawer(
                                     val dt = (now - lastTime).coerceAtLeast(1L)
                                     lastTime = now
                                     velocity = (dy / dt) * 1000f
+                                    // Shorter travel makes the sheet visibly follow
+                                    // even a small pull before the finger is lifted.
                                     progressNow =
-                                        (1f - totalDown / (screenHeightPx * 0.55f)).coerceIn(0f, 1f)
+                                        (1f - totalDown / (screenHeightPx * 0.34f)).coerceIn(0f, 1f)
                                     controller.scrub(progressNow)
                                     change.consume()
                                 }
@@ -159,15 +161,16 @@ fun AppDrawer(
                             }
 
                             if (dragging) {
-                                // Sliding back up cancels the close; releasing
-                                // at or below halfway commits it.
+                                // A modest pull or a soft downward flick closes;
+                                // pulling back up still cancels cleanly.
                                 val pulledBackUp =
-                                    maxDown - totalDown > screenHeightPx * 0.12f
-                                val upwardFlick = velocity < -240f
-                                val downwardFlick = velocity > 420f
+                                    maxDown - totalDown > screenHeightPx * 0.08f
+                                val upwardFlick = velocity < -180f
+                                val downwardFlick = velocity > 180f
+                                val modestPull = totalDown >= screenHeightPx * 0.07f
                                 val commitClose = when {
                                     pulledBackUp || upwardFlick -> false
-                                    downwardFlick -> true
+                                    downwardFlick || modestPull -> true
                                     else -> progressNow <= 0.55f
                                 }
                                 if (commitClose) {
