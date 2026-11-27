@@ -1,0 +1,1287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Spatial Dock Edit Mode — Interactive Launcher Prototype</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      /* Spring-like cubic-bezier curves for tactile macOS/iOS motion */
+      --spring-glide: cubic-bezier(0.22, 1.15, 0.36, 1);
+      --spring-snappy: cubic-bezier(0.34, 1.32, 0.64, 1);
+      --ease-depth: cubic-bezier(0.25, 0.8, 0.25, 1);
+
+      /* Dynamic customizable dock variables */
+      --dock-bg-opacity: 0.28;
+      --dock-blur: 24px;
+      --dock-radius: 26px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #07090e;
+      color: #ffffff;
+    }
+
+    /* =========================================
+       1. WALLPAPER & SPATIAL DEPTH LAYER
+       ========================================= */
+    #wallpaper-layer {
+      position: fixed;
+      inset: -24px; /* Oversized slightly so scale(0.92) never exposes raw edges before dark vignette */
+      z-index: 0;
+      background-size: cover;
+      background-position: center;
+      transform: scale(1);
+      filter: blur(0px) brightness(1);
+      transition:
+        transform 0.55s var(--ease-depth),
+        filter 0.55s var(--ease-depth),
+        border-radius 0.55s var(--ease-depth);
+      will-change: transform, filter;
+    }
+
+    /* Rich mesh gradients representing high-res vibrant wallpapers */
+    .wp-aurora {
+      background:
+        radial-gradient(circle at 18% 22%, rgba(99, 102, 241, 0.85) 0%, transparent 48%),
+        radial-gradient(circle at 82% 28%, rgba(236, 72, 153, 0.78) 0%, transparent 50%),
+        radial-gradient(circle at 55% 82%, rgba(14, 165, 233, 0.82) 0%, transparent 55%),
+        radial-gradient(circle at 20% 85%, rgba(16, 185, 129, 0.55) 0%, transparent 45%),
+        linear-gradient(135deg, #090d16 0%, #141b2d 50%, #0b0f19 100%);
+    }
+
+    .wp-sunset {
+      background:
+        radial-gradient(circle at 25% 20%, rgba(251, 146, 60, 0.88) 0%, transparent 50%),
+        radial-gradient(circle at 80% 35%, rgba(225, 29, 72, 0.82) 0%, transparent 52%),
+        radial-gradient(circle at 45% 85%, rgba(124, 58, 237, 0.85) 0%, transparent 55%),
+        linear-gradient(160deg, #180c1c 0%, #2b1226 50%, #0f0a19 100%);
+    }
+
+    .wp-emerald {
+      background:
+        radial-gradient(circle at 75% 18%, rgba(45, 212, 191, 0.82) 0%, transparent 48%),
+        radial-gradient(circle at 20% 45%, rgba(59, 130, 246, 0.78) 0%, transparent 52%),
+        radial-gradient(circle at 60% 88%, rgba(5, 150, 105, 0.85) 0%, transparent 55%),
+        linear-gradient(145deg, #061318 0%, #0b2229 50%, #071017 100%);
+    }
+
+    .wp-midnight {
+      background:
+        radial-gradient(circle at 50% 15%, rgba(139, 92, 246, 0.52) 0%, transparent 55%),
+        radial-gradient(circle at 85% 75%, rgba(56, 189, 248, 0.42) 0%, transparent 50%),
+        radial-gradient(circle at 15% 80%, rgba(244, 63, 94, 0.35) 0%, transparent 45%),
+        linear-gradient(180deg, #090a0f 0%, #121520 60%, #08090d 100%);
+    }
+
+    body.is-editing #wallpaper-layer {
+      transform: scale(0.92);
+      filter: blur(26px) brightness(0.68);
+      border-radius: 36px;
+    }
+
+    /* Subtle dark backdrop scrim in edit mode for high contrast */
+    #edit-scrim {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      background: rgba(5, 8, 15, 0.25);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.45s ease;
+    }
+    body.is-editing #edit-scrim {
+      opacity: 1;
+    }
+
+    /* =========================================
+       2. HOME SCREEN WIDGETS & ICONS LAYER
+       ========================================= */
+    #desktop-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 28px 24px 130px;
+      pointer-events: none;
+      transition:
+        opacity 0.4s var(--ease-depth),
+        transform 0.5s var(--ease-depth),
+        filter 0.4s var(--ease-depth);
+    }
+
+    body.is-editing #desktop-layer {
+      opacity: 0;
+      transform: scale(0.9);
+      filter: blur(8px);
+      pointer-events: none;
+    }
+
+    .desktop-interactive {
+      pointer-events: auto;
+    }
+
+    /* =========================================
+       3. TOP SAVE / CANCEL PILL BAR
+       ========================================= */
+    #top-action-bar {
+      position: fixed;
+      top: 22px;
+      left: 50%;
+      transform: translate(-50%, -90px);
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      opacity: 0;
+      pointer-events: none;
+      transition:
+        transform 0.52s var(--spring-glide),
+        opacity 0.35s ease;
+    }
+
+    body.is-editing #top-action-bar {
+      transform: translate(-50%, 0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* =========================================
+       4. SPATIAL DOCK & EXPANDING ISLAND STAGE
+       ========================================= */
+    /*
+       This stage holds the Dock + Island as a unified focal unit.
+       At rest: anchored at the bottom of the viewport.
+       In Edit Mode: glides smoothly into the upper-center focal area.
+    */
+    #dock-stage {
+      position: fixed;
+      left: 50%;
+      bottom: 24px;
+      transform: translate(-50%, 0);
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      width: min(94vw, 520px);
+      transition:
+        bottom 0.58s var(--spring-glide),
+        transform 0.58s var(--spring-glide);
+      will-change: bottom, transform;
+    }
+
+    body.is-editing #dock-stage {
+      /* Moves from bottom edge up to upper-center focal zone */
+      bottom: 50%;
+      transform: translate(-50%, 42%);
+    }
+
+    @media (max-height: 700px) {
+      body.is-editing #dock-stage {
+        transform: translate(-50%, 46%);
+      }
+    }
+
+    /* Long-press tactile scale feedback before edit mode triggers */
+    #dock-container.pressing {
+      transform: scale(0.95);
+    }
+
+    /* Glassmorphic Dock Pill */
+    #dock-container {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      padding: 12px 16px;
+      background: rgba(255, 255, 255, var(--dock-bg-opacity));
+      backdrop-filter: blur(var(--dock-blur)) saturate(180%);
+      -webkit-backdrop-filter: blur(var(--dock-blur)) saturate(180%);
+      border-radius: var(--dock-radius);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      box-shadow:
+        0 20px 45px -10px rgba(0, 0, 0, 0.55),
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.35);
+      transition:
+        transform 0.25s var(--spring-snappy),
+        background 0.25s ease,
+        border-radius 0.25s ease,
+        padding 0.3s var(--spring-glide),
+        box-shadow 0.45s ease;
+      cursor: grab;
+      touch-action: none;
+    }
+
+    body.is-editing #dock-container {
+      cursor: default;
+      box-shadow:
+        0 28px 60px -12px rgba(0, 0, 0, 0.7),
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.45);
+    }
+
+    /* Shake animation when trying to add an app to a full dock */
+    @keyframes dockShake {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-8px); }
+      40% { transform: translateX(8px); }
+      60% { transform: translateX(-5px); }
+      80% { transform: translateX(5px); }
+    }
+    .shake-dock {
+      animation: dockShake 0.38s ease-in-out;
+    }
+
+    /* Individual Dock Slot (App or Empty Placeholder) */
+    .dock-slot {
+      position: relative;
+      width: 54px;
+      height: 54px;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition:
+        transform 0.24s var(--spring-snappy),
+        opacity 0.25s ease,
+        width 0.25s ease,
+        height 0.25s ease;
+      flex-shrink: 0;
+    }
+
+    @media (max-width: 440px) {
+      #dock-container {
+        gap: 8px;
+        padding: 10px 12px;
+      }
+      .dock-slot {
+        width: 44px;
+        height: 44px;
+        border-radius: 13px;
+      }
+    }
+
+    /* Hover magnification on desktop when NOT editing */
+    body:not(.is-editing) .dock-slot.has-app:hover {
+      transform: translateY(-7px) scale(1.12);
+    }
+
+    /* Empty dashed slot in edit mode */
+    .dock-slot.empty-slot {
+      border: 1.5px dashed rgba(255, 255, 255, 0.32);
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    /* Remove (-) badge shown in Edit Mode */
+    .remove-badge {
+      position: absolute;
+      top: -6px;
+      left: -6px;
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      background: rgba(239, 68, 68, 0.95);
+      color: #fff;
+      border: 1.5px solid rgba(255, 255, 255, 0.85);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+      line-height: 1;
+      opacity: 0;
+      transform: scale(0.4);
+      pointer-events: none;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.4);
+      transition:
+        opacity 0.22s ease,
+        transform 0.28s var(--spring-snappy);
+      z-index: 5;
+    }
+
+    body.is-editing .dock-slot.has-app .remove-badge {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    /* Dragging state on dock icon */
+    .dock-slot.dragging-slot {
+      opacity: 0.35;
+      transform: scale(0.9);
+    }
+
+    #drag-ghost {
+      position: fixed;
+      pointer-events: none;
+      z-index: 100;
+      width: 58px;
+      height: 58px;
+      border-radius: 17px;
+      transform: translate(-50%, -50%) scale(1.15);
+      box-shadow: 0 18px 35px rgba(0, 0, 0, 0.65);
+      display: none;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* =========================================
+       5. EXPANDING CONTEXTUAL ISLAND PANEL
+       ========================================= */
+    #island-wrapper {
+      width: 100%;
+      margin-top: 14px;
+      display: grid;
+      grid-template-rows: 0fr;
+      opacity: 0;
+      transform: translateY(-16px) scale(0.92);
+      transform-origin: top center;
+      pointer-events: none;
+      transition:
+        grid-template-rows 0.52s var(--spring-glide),
+        opacity 0.36s ease,
+        transform 0.52s var(--spring-glide);
+    }
+
+    body.is-editing #island-wrapper {
+      grid-template-rows: 1fr;
+      opacity: 1;
+      transform: translateY(0) scale(1);
+      pointer-events: auto;
+    }
+
+    #island-inner {
+      overflow: hidden;
+      min-height: 0;
+    }
+
+    #island-card {
+      background: rgba(20, 24, 36, 0.72);
+      backdrop-filter: blur(32px) saturate(190%);
+      -webkit-backdrop-filter: blur(32px) saturate(190%);
+      border-radius: 28px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow:
+        0 30px 70px -15px rgba(0, 0, 0, 0.75),
+        inset 0 1px 0 0 rgba(255, 255, 255, 0.25);
+      padding: 16px;
+    }
+
+    /* Segmented Tab Control with Animated Sliding Pill */
+    .tab-track {
+      position: relative;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      background: rgba(0, 0, 0, 0.35);
+      border-radius: 14px;
+      padding: 4px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    #tab-indicator {
+      position: absolute;
+      top: 4px;
+      left: 4px;
+      width: calc(50% - 4px);
+      height: calc(100% - 8px);
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 10px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+      transition: transform 0.36s var(--spring-glide);
+      pointer-events: none;
+    }
+
+    /* Custom Range Sliders */
+    input[type="range"].glass-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 999px;
+      outline: none;
+    }
+
+    input[type="range"].glass-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #ffffff;
+      cursor: pointer;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+      transition: transform 0.15s ease;
+    }
+
+    input[type="range"].glass-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.15);
+    }
+
+    /* App Icon Tile Styling */
+    .app-icon-tile {
+      width: 100%;
+      height: 100%;
+      border-radius: inherit;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow:
+        0 6px 14px rgba(0, 0, 0, 0.28),
+        inset 0 1px 1px rgba(255, 255, 255, 0.45);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .app-icon-tile::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.22) 0%, rgba(255, 255, 255, 0) 55%);
+      pointer-events: none;
+    }
+
+    /* Subtle pulse on hint pill */
+    @keyframes softFloat {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-3px); }
+    }
+    .float-hint {
+      animation: softFloat 3.2s ease-in-out infinite;
+    }
+
+    /* Custom subtle scrollbar inside island */
+    .island-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .island-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .island-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.2);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- =========================================================
+       1. BACKGROUND WALLPAPER LAYER (Zooms out & blurs in Edit Mode)
+       ========================================================= -->
+  <div id="wallpaper-layer" class="wp-aurora"></div>
+  <div id="edit-scrim"></div>
+
+  <!-- =========================================================
+       2. HOME SCREEN DESKTOP WIDGETS & ICONS
+       ========================================================= -->
+  <main id="desktop-layer">
+    <!-- Top Status & Clock Widget -->
+    <div class="max-w-3xl w-full mx-auto flex flex-col sm:flex-row items-center sm:items-start justify-between gap-4 pt-2">
+      <!-- Glass Clock & Weather Widget -->
+      <div class="desktop-interactive bg-white/10 backdrop-blur-xl border border-white/20 rounded-3xl px-6 py-4 shadow-2xl flex items-center gap-5">
+        <div>
+          <div id="live-clock" class="text-4xl sm:text-5xl font-bold tracking-tight text-white">09:41</div>
+          <div id="live-date" class="text-xs sm:text-sm font-medium text-white/75 mt-0.5">Friday, November 27</div>
+        </div>
+        <div class="h-10 w-px bg-white/20"></div>
+        <div class="flex flex-col items-end">
+          <div class="flex items-center gap-1.5 text-amber-300">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <circle cx="12" cy="12" r="4"></circle>
+              <path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+            </svg>
+            <span class="text-lg font-semibold text-white">22°</span>
+          </div>
+          <span class="text-xs text-white/65">Clear Sky</span>
+        </div>
+      </div>
+
+      <!-- Quick Test Toggle & Instruction Pill -->
+      <div class="desktop-interactive flex flex-col items-center sm:items-end gap-2">
+        <button
+          id="quick-edit-btn"
+          type="button"
+          class="px-4 py-2 rounded-full bg-white/15 hover:bg-white/25 active:scale-95 backdrop-blur-xl border border-white/25 text-xs font-semibold text-white shadow-lg transition flex items-center gap-2 cursor-pointer"
+          title="Quickly toggle Spatial Edit Mode without holding"
+        >
+          <svg class="w-3.5 h-3.5 text-sky-300" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"></path>
+          </svg>
+          <span>Test Edit Mode</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Subtle Home Screen Desktop App Shortcuts -->
+    <div class="max-w-md w-full mx-auto my-auto grid grid-cols-4 gap-5 px-4">
+      <button type="button" onclick="launchAppToast('Weather')" class="desktop-interactive group flex flex-col items-center gap-2 cursor-pointer">
+        <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow-lg group-hover:scale-105 group-active:scale-95 transition">
+          <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>
+        </div>
+        <span class="text-xs font-medium text-white/90 drop-shadow">Weather</span>
+      </button>
+
+      <button type="button" onclick="launchAppToast('Calendar')" class="desktop-interactive group flex flex-col items-center gap-2 cursor-pointer">
+        <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-rose-500 to-red-600 flex items-center justify-center shadow-lg group-hover:scale-105 group-active:scale-95 transition">
+          <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+        </div>
+        <span class="text-xs font-medium text-white/90 drop-shadow">Calendar</span>
+      </button>
+
+      <button type="button" onclick="launchAppToast('Photos')" class="desktop-interactive group flex flex-col items-center gap-2 cursor-pointer">
+        <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-400 via-pink-500 to-purple-600 flex items-center justify-center shadow-lg group-hover:scale-105 group-active:scale-95 transition">
+          <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>
+        </div>
+        <span class="text-xs font-medium text-white/90 drop-shadow">Photos</span>
+      </button>
+
+      <button type="button" onclick="launchAppToast('Notes')" class="desktop-interactive group flex flex-col items-center gap-2 cursor-pointer">
+        <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-amber-300 to-orange-500 flex items-center justify-center shadow-lg group-hover:scale-105 group-active:scale-95 transition">
+          <svg class="w-7 h-7 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>
+        </div>
+        <span class="text-xs font-medium text-white/90 drop-shadow">Notes</span>
+      </button>
+    </div>
+
+    <!-- Bottom Hint Badge above the Dock -->
+    <div class="flex justify-center">
+      <div id="hint-badge" class="float-hint px-3.5 py-1.5 rounded-full bg-black/35 backdrop-blur-md border border-white/15 text-[11px] font-medium text-white/85 flex items-center gap-2 shadow-lg">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span>Long-press dock to edit</span>
+      </div>
+    </div>
+  </main>
+
+  <!-- =========================================================
+       3. TOP SAVE & CANCEL ACTION PILLS (Slide down in Edit Mode)
+       ========================================================= -->
+  <div id="top-action-bar">
+    <button
+      id="cancel-edit-btn"
+      type="button"
+      class="px-5 py-2.5 rounded-full bg-white/15 hover:bg-white/25 active:scale-95 backdrop-blur-2xl border border-white/20 text-sm font-semibold text-white/90 shadow-xl transition cursor-pointer"
+    >
+      Cancel
+    </button>
+    <button
+      id="save-edit-btn"
+      type="button"
+      class="px-6 py-2.5 rounded-full bg-white text-slate-950 hover:bg-white/90 active:scale-95 text-sm font-bold shadow-[0_10px_25px_rgba(255,255,255,0.35)] transition flex items-center gap-2 cursor-pointer"
+    >
+      <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path>
+      </svg>
+      <span>Save</span>
+    </button>
+  </div>
+
+  <!-- =========================================================
+       4. SPATIAL DOCK + EXPANDING CUSTOMIZATION ISLAND STAGE
+       ========================================================= -->
+  <section id="dock-stage" aria-label="Launcher Dock and Customization Island">
+    <!-- Floating Glassmorphic Dock -->
+    <div id="dock-container" role="toolbar" aria-label="Application Dock">
+      <!-- Dock slots are dynamically rendered here via JS -->
+    </div>
+
+    <!-- Expanding Contextual Island Below the Dock -->
+    <div id="island-wrapper">
+      <div id="island-inner">
+        <div id="island-card">
+          <!-- Helper caption -->
+          <div class="flex items-center justify-between text-[11px] text-white/60 mb-3 px-1">
+            <span>Tap dock icon to remove • Hold & drag to reorder</span>
+            <span id="slot-counter-badge" class="font-semibold text-white/90 bg-white/10 px-2 py-0.5 rounded-full">5 / 5 Slots</span>
+          </div>
+
+          <!-- Segmented Tabs Header -->
+          <div class="tab-track mb-4">
+            <div id="tab-indicator"></div>
+            <button
+              type="button"
+              id="tab-btn-apps"
+              class="relative z-10 py-2 text-xs sm:text-sm font-semibold text-white transition cursor-pointer"
+            >
+              All Apps
+            </button>
+            <button
+              type="button"
+              id="tab-btn-customize"
+              class="relative z-10 py-2 text-xs sm:text-sm font-semibold text-white/65 hover:text-white transition cursor-pointer"
+            >
+              Customize
+            </button>
+          </div>
+
+          <!-- TAB 1: ALL APPS PICKER GRID -->
+          <div id="panel-apps" class="island-scroll max-h-[250px] overflow-y-auto pr-1">
+            <div id="all-apps-grid" class="grid grid-cols-4 sm:grid-cols-6 gap-3">
+              <!-- App items injected dynamically -->
+            </div>
+          </div>
+
+          <!-- TAB 2: CUSTOMIZE CONTROLS -->
+          <div id="panel-customize" class="hidden space-y-4 max-h-[265px] overflow-y-auto island-scroll pr-1">
+            <!-- Dock Slot Count (3 to 7) -->
+            <div class="bg-white/5 border border-white/10 rounded-2xl p-3.5">
+              <div class="flex items-center justify-between mb-2">
+                <label for="slider-slots" class="text-xs font-semibold text-white/90">Dock Slots</label>
+                <span id="val-slots" class="text-xs font-bold text-sky-300 bg-sky-500/15 px-2 py-0.5 rounded-md">5 Slots</span>
+              </div>
+              <input id="slider-slots" type="range" min="3" max="7" step="1" value="5" class="glass-slider" />
+              <div class="flex justify-between text-[10px] text-white/45 mt-1.5 px-0.5">
+                <span>3</span><span>4</span><span>5</span><span>6</span><span>7</span>
+              </div>
+            </div>
+
+            <!-- Background Opacity & Blur Intensity -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="bg-white/5 border border-white/10 rounded-2xl p-3.5">
+                <div class="flex items-center justify-between mb-2">
+                  <label for="slider-opacity" class="text-xs font-semibold text-white/90">Glass Opacity</label>
+                  <span id="val-opacity" class="text-xs font-semibold text-white/75">28%</span>
+                </div>
+                <input id="slider-opacity" type="range" min="8" max="75" step="1" value="28" class="glass-slider" />
+              </div>
+
+              <div class="bg-white/5 border border-white/10 rounded-2xl p-3.5">
+                <div class="flex items-center justify-between mb-2">
+                  <label for="slider-blur" class="text-xs font-semibold text-white/90">Backdrop Blur</label>
+                  <span id="val-blur" class="text-xs font-semibold text-white/75">24px</span>
+                </div>
+                <input id="slider-blur" type="range" min="0" max="44" step="2" value="24" class="glass-slider" />
+              </div>
+            </div>
+
+            <!-- Corner Radius & Wallpaper Presets -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="bg-white/5 border border-white/10 rounded-2xl p-3.5">
+                <div class="flex items-center justify-between mb-2">
+                  <label for="slider-radius" class="text-xs font-semibold text-white/90">Corner Radius</label>
+                  <span id="val-radius" class="text-xs font-semibold text-white/75">26px</span>
+                </div>
+                <input id="slider-radius" type="range" min="12" max="36" step="2" value="26" class="glass-slider" />
+              </div>
+
+              <div class="bg-white/5 border border-white/10 rounded-2xl p-3.5">
+                <div class="text-xs font-semibold text-white/90 mb-2">Wallpaper Theme</div>
+                <div class="flex items-center gap-2.5">
+                  <button type="button" data-wp="wp-aurora" class="wp-swatch w-7 h-7 rounded-full wp-aurora ring-2 ring-white cursor-pointer transition hover:scale-110" title="Aurora"></button>
+                  <button type="button" data-wp="wp-sunset" class="wp-swatch w-7 h-7 rounded-full wp-sunset opacity-75 hover:opacity-100 cursor-pointer transition hover:scale-110" title="Sunset"></button>
+                  <button type="button" data-wp="wp-emerald" class="wp-swatch w-7 h-7 rounded-full wp-emerald opacity-75 hover:opacity-100 cursor-pointer transition hover:scale-110" title="Emerald"></button>
+                  <button type="button" data-wp="wp-midnight" class="wp-swatch w-7 h-7 rounded-full wp-midnight opacity-75 hover:opacity-100 cursor-pointer transition hover:scale-110" title="Midnight"></button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Floating Drag Ghost for Smooth Pointer Reordering -->
+  <div id="drag-ghost"></div>
+
+  <!-- Non-blocking Toast Message Box (Replaces alert) -->
+  <div id="toast-box" class="fixed top-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 -translate-y-4 transition-all duration-300">
+    <div id="toast-content" class="px-4 py-2 rounded-full bg-slate-900/90 backdrop-blur-xl border border-white/20 text-xs font-semibold text-white shadow-2xl">
+      App Launched
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * SPATIAL DOCK EDIT MODE — COMPLETE APPLICATION STATE & INTERACTION ENGINE
+     * ============================================================================
+     */
+
+    // 1. App Catalog with crisp inline Lucide-style SVGs and rich gradients
+    const APP_CATALOG = [
+      {
+        id: 'phone',
+        name: 'Phone',
+        gradient: 'from-emerald-400 to-green-600',
+        svg: `<svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>`
+      },
+      {
+        id: 'browser',
+        name: 'Browser',
+        gradient: 'from-sky-400 to-blue-600',
+        svg: `<svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>`
+      },
+      {
+        id: 'messages',
+        name: 'Messages',
+        gradient: 'from-green-400 to-teal-600',
+        svg: `<svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>`
+      },
+      {
+        id: 'music',
+        name: 'Music',
+        gradient: 'from-rose-500 to-pink-600',
+        svg: `<svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`
+      },
+      {
+        id: 'camera',
+        name: 'Camera',
+        gradient: 'from-slate-600 to-zinc-800',
+        svg: `<svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>`
+      },
+      {
+        id: 'settings',
+        name: 'Settings',
+        gradient: 'from-zinc-500 to-slate-700',
+        svg: `<svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`
+      },
+      {
+        id: 'maps',
+        name: 'Maps',
+        gradient: 'from-teal-400 to-emerald-600',
+        svg: `<svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>`
+      },
+      {
+        id: 'photos',
+        name: 'Photos',
+        gradient: 'from-amber-400 via-pink-500 to-purple-600',
+        svg: `<svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21"/></svg>`
+      },
+      {
+        id: 'calendar',
+        name: 'Calendar',
+        gradient: 'from-red-500 to-rose-600',
+        svg: `<svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>`
+      },
+      {
+        id: 'notes',
+        name: 'Notes',
+        gradient: 'from-amber-300 to-orange-500',
+        svg: `<svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>`
+      },
+      {
+        id: 'terminal',
+        name: 'Terminal',
+        gradient: 'from-neutral-800 to-black',
+        svg: `<svg class="w-6 h-6 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>`
+      },
+      {
+        id: 'mail',
+        name: 'Mail',
+        gradient: 'from-blue-500 to-indigo-600',
+        svg: `<svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>`
+      },
+      {
+        id: 'files',
+        name: 'Files',
+        gradient: 'from-cyan-400 to-blue-500',
+        svg: `<svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>`
+      },
+      {
+        id: 'weather',
+        name: 'Weather',
+        gradient: 'from-sky-300 to-indigo-500',
+        svg: `<svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>`
+      },
+      {
+        id: 'clock',
+        name: 'Clock',
+        gradient: 'from-orange-500 to-amber-600',
+        svg: `<svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`
+      },
+      {
+        id: 'calculator',
+        name: 'Calc',
+        gradient: 'from-amber-500 to-orange-600',
+        svg: `<svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><path d="M16 10h.01M12 10h.01M8 10h.01M12 14h.01M8 14h.01M12 18h.01M8 18h.01"/></svg>`
+      },
+      {
+        id: 'store',
+        name: 'Store',
+        gradient: 'from-indigo-500 to-purple-600',
+        svg: `<svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>`
+      }
+    ];
+
+    // 2. Persistent & Working Draft State
+    let savedState = {
+      dockApps: ['phone', 'browser', 'messages', 'music', 'camera'],
+      maxSlots: 5,
+      opacity: 28,
+      blur: 24,
+      radius: 26,
+      wallpaper: 'wp-aurora'
+    };
+
+    let draftState = JSON.parse(JSON.stringify(savedState));
+    let isEditing = false;
+    let activeTab = 'apps'; // 'apps' | 'customize'
+
+    // DOM References
+    const dockContainer = document.getElementById('dock-container');
+    const allAppsGrid = document.getElementById('all-apps-grid');
+    const slotCounterBadge = document.getElementById('slot-counter-badge');
+    const wallpaperLayer = document.getElementById('wallpaper-layer');
+    const dragGhost = document.getElementById('drag-ghost');
+
+    // Sliders & Controls
+    const sliderSlots = document.getElementById('slider-slots');
+    const sliderOpacity = document.getElementById('slider-opacity');
+    const sliderBlur = document.getElementById('slider-blur');
+    const sliderRadius = document.getElementById('slider-radius');
+
+    const valSlots = document.getElementById('val-slots');
+    const valOpacity = document.getElementById('val-opacity');
+    const valBlur = document.getElementById('val-blur');
+    const valRadius = document.getElementById('val-radius');
+
+    // ============================================================================
+    // 3. LIVE CLOCK & TOAST FEEDBACK
+    // ============================================================================
+    function updateClock() {
+      const now = new Date();
+      const hrs = String(now.getHours()).padStart(2, '0');
+      const mins = String(now.getMinutes()).padStart(2, '0');
+      document.getElementById('live-clock').textContent = `${hrs}:${mins}`;
+
+      const options = { weekday: 'long', month: 'long', day: 'numeric' };
+      document.getElementById('live-date').textContent = now.toLocaleDateString('en-US', options);
+    }
+    updateClock();
+    setInterval(updateClock, 15000);
+
+    let toastTimer = null;
+    function launchAppToast(message) {
+      const toast = document.getElementById('toast-box');
+      const content = document.getElementById('toast-content');
+      content.textContent = message;
+      toast.classList.remove('opacity-0', '-translate-y-4');
+      toast.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.remove('opacity-100', 'translate-y-0');
+        toast.classList.add('opacity-0', '-translate-y-4');
+      }, 1800);
+    }
+
+    // ============================================================================
+    // 4. APPLY VISUAL STYLING VARIABLES
+    // ============================================================================
+    function applyVisualStyles(state) {
+      document.documentElement.style.setProperty('--dock-bg-opacity', (state.opacity / 100).toFixed(2));
+      document.documentElement.style.setProperty('--dock-blur', `${state.blur}px`);
+      document.documentElement.style.setProperty('--dock-radius', `${state.radius}px`);
+
+      wallpaperLayer.className = state.wallpaper;
+
+      // Sync sliders and readouts
+      sliderSlots.value = state.maxSlots;
+      valSlots.textContent = `${state.maxSlots} Slots`;
+
+      sliderOpacity.value = state.opacity;
+      valOpacity.textContent = `${state.opacity}%`;
+
+      sliderBlur.value = state.blur;
+      valBlur.textContent = `${state.blur}px`;
+
+      sliderRadius.value = state.radius;
+      valRadius.textContent = `${state.radius}px`;
+
+      slotCounterBadge.textContent = `${state.dockApps.length} / ${state.maxSlots} Slots`;
+
+      // Sync wallpaper swatches
+      document.querySelectorAll('.wp-swatch').forEach(btn => {
+        if (btn.dataset.wp === state.wallpaper) {
+          btn.classList.add('ring-2', 'ring-white', 'opacity-100');
+          btn.classList.remove('opacity-75');
+        } else {
+          btn.classList.remove('ring-2', 'ring-white', 'opacity-100');
+          btn.classList.add('opacity-75');
+        }
+      });
+    }
+
+    // ============================================================================
+    // 5. RENDER DOCK & ALL APPS GRID
+    // ============================================================================
+    function getAppById(id) {
+      return APP_CATALOG.find(a => a.id === id);
+    }
+
+    function renderDock() {
+      const current = isEditing ? draftState : savedState;
+      dockContainer.innerHTML = '';
+
+      // Render active apps in dock
+      current.dockApps.forEach((appId, index) => {
+        const app = getAppById(appId);
+        if (!app) return;
+
+        const slot = document.createElement('div');
+        slot.className = 'dock-slot has-app cursor-pointer';
+        slot.dataset.index = index;
+        slot.dataset.appId = appId;
+        slot.title = isEditing ? `Click to remove ${app.name} • Drag to reorder` : app.name;
+
+        slot.innerHTML = `
+          <div class="remove-badge" aria-label="Remove ${app.name}">&minus;</div>
+          <div class="app-icon-tile bg-gradient-to-br ${app.gradient}">
+            ${app.svg}
+          </div>
+        `;
+
+        // Attach drag & tap listeners for Edit Mode reordering / removal
+        setupSlotInteractions(slot, index, app);
+        dockContainer.appendChild(slot);
+      });
+
+      // If in Edit Mode, fill remaining slots up to maxSlots with empty dashed placeholders
+      if (isEditing) {
+        const emptyCount = Math.max(0, current.maxSlots - current.dockApps.length);
+        for (let i = 0; i < emptyCount; i++) {
+          const placeholder = document.createElement('div');
+          placeholder.className = 'dock-slot empty-slot';
+          placeholder.innerHTML = `
+            <svg class="w-4 h-4 text-white/30" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/>
+            </svg>
+          `;
+          dockContainer.appendChild(placeholder);
+        }
+      }
+
+      applyVisualStyles(current);
+      renderAllAppsGrid();
+    }
+
+    function renderAllAppsGrid() {
+      const current = isEditing ? draftState : savedState;
+      allAppsGrid.innerHTML = '';
+
+      APP_CATALOG.forEach(app => {
+        const inDock = current.dockApps.includes(app.id);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `group flex flex-col items-center gap-1.5 p-2 rounded-2xl transition cursor-pointer ${
+          inDock
+            ? 'opacity-45 hover:opacity-65 bg-white/5'
+            : 'hover:bg-white/10 active:scale-95'
+        }`;
+
+        btn.innerHTML = `
+          <div class="relative w-11 h-11 rounded-xl">
+            <div class="app-icon-tile bg-gradient-to-br ${app.gradient}">
+              ${app.svg}
+            </div>
+            ${
+              inDock
+                ? `<span class="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 text-white flex items-center justify-center text-[10px] font-bold shadow">✓</span>`
+                : `<span class="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-white/25 backdrop-blur text-white opacity-0 group-hover:opacity-100 flex items-center justify-center text-[11px] font-bold transition">+</span>`
+            }
+          </div>
+          <span class="text-[11px] font-medium text-white/85 truncate w-full text-center">${app.name}</span>
+        `;
+
+        btn.addEventListener('click', () => {
+          if (!isEditing) return;
+          if (draftState.dockApps.includes(app.id)) {
+            launchAppToast(`${app.name} is already in your dock`);
+            return;
+          }
+          if (draftState.dockApps.length >= draftState.maxSlots) {
+            triggerDockShake();
+            launchAppToast(`Dock full (${draftState.maxSlots}/${draftState.maxSlots} slots)`);
+            return;
+          }
+          draftState.dockApps.push(app.id);
+          renderDock();
+        });
+
+        allAppsGrid.appendChild(btn);
+      });
+    }
+
+    function triggerDockShake() {
+      dockContainer.classList.remove('shake-dock');
+      void dockContainer.offsetWidth; // Force reflow
+      dockContainer.classList.add('shake-dock');
+    }
+
+    // ============================================================================
+    // 6. LONG-PRESS TO ENTER SPATIAL EDIT MODE (400ms Hold)
+    // ============================================================================
+    let holdTimer = null;
+    let holdStartPos = { x: 0, y: 0 };
+
+    function startLongPress(clientX, clientY) {
+      if (isEditing) return;
+      holdStartPos = { x: clientX, y: clientY };
+      dockContainer.classList.add('pressing');
+
+      clearTimeout(holdTimer);
+      holdTimer = setTimeout(() => {
+        dockContainer.classList.remove('pressing');
+        enterEditMode();
+      }, 400);
+    }
+
+    function cancelLongPress() {
+      clearTimeout(holdTimer);
+      dockContainer.classList.remove('pressing');
+    }
+
+    dockContainer.addEventListener('pointerdown', (e) => {
+      if (isEditing) return;
+      startLongPress(e.clientX, e.clientY);
+    });
+
+    dockContainer.addEventListener('pointermove', (e) => {
+      if (isEditing || !holdTimer) return;
+      const dist = Math.hypot(e.clientX - holdStartPos.x, e.clientY - holdStartPos.y);
+      if (dist > 12) {
+        cancelLongPress();
+      }
+    });
+
+    dockContainer.addEventListener('pointerup', cancelLongPress);
+    dockContainer.addEventListener('pointercancel', cancelLongPress);
+    dockContainer.addEventListener('pointerleave', cancelLongPress);
+
+    // Prevent context menu on long press
+    dockContainer.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    // ============================================================================
+    // 7. ENTER / SAVE / CANCEL EDIT MODE CHOREOGRAPHY
+    // ============================================================================
+    function enterEditMode() {
+      if (isEditing) return;
+      isEditing = true;
+      draftState = JSON.parse(JSON.stringify(savedState));
+      document.body.classList.add('is-editing');
+      renderDock();
+    }
+
+    function exitEditMode(commitChanges) {
+      if (!isEditing) return;
+      if (commitChanges) {
+        savedState = JSON.parse(JSON.stringify(draftState));
+        launchAppToast('Dock layout saved');
+      } else {
+        draftState = JSON.parse(JSON.stringify(savedState));
+      }
+
+      isEditing = false;
+      document.body.classList.remove('is-editing');
+      renderDock();
+    }
+
+    document.getElementById('quick-edit-btn').addEventListener('click', () => {
+      enterEditMode();
+    });
+
+    document.getElementById('save-edit-btn').addEventListener('click', () => {
+      exitEditMode(true);
+    });
+
+    document.getElementById('cancel-edit-btn').addEventListener('click', () => {
+      exitEditMode(false);
+    });
+
+    // ============================================================================
+    // 8. DOCK SLOT INTERACTIONS: TAP TO REMOVE & POINTER DRAG-TO-REORDER
+    // ============================================================================
+    let dragState = null;
+
+    function setupSlotInteractions(slotEl, index, app) {
+      slotEl.addEventListener('pointerdown', (e) => {
+        if (!isEditing) return;
+        e.stopPropagation();
+
+        const rect = slotEl.getBoundingClientRect();
+        dragState = {
+          index,
+          app,
+          slotEl,
+          startX: e.clientX,
+          startY: e.clientY,
+          isDragging: false,
+          rect
+        };
+
+        slotEl.setPointerCapture(e.pointerId);
+      });
+
+      slotEl.addEventListener('pointermove', (e) => {
+        if (!dragState || dragState.index !== index) return;
+
+        const dx = e.clientX - dragState.startX;
+        const dy = e.clientY - dragState.startY;
+
+        // Start drag reordering once pointer moves past 7px threshold
+        if (!dragState.isDragging && Math.hypot(dx, dy) > 7) {
+          dragState.isDragging = true;
+          slotEl.classList.add('dragging-slot');
+
+          // Show floating drag ghost
+          dragGhost.innerHTML = `
+            <div class="app-icon-tile bg-gradient-to-br ${app.gradient}">
+              ${app.svg}
+            </div>
+          `;
+          dragGhost.style.display = 'flex';
+        }
+
+        if (dragState.isDragging) {
+          dragGhost.style.left = `${e.clientX}px`;
+          dragGhost.style.top = `${e.clientY}px`;
+
+          // Check horizontal overlap with other app slots to swap live
+          const appSlots = Array.from(dockContainer.querySelectorAll('.dock-slot.has-app'));
+          for (let i = 0; i < appSlots.length; i++) {
+            if (i === dragState.index) continue;
+            const targetRect = appSlots[i].getBoundingClientRect();
+            const targetCenterX = targetRect.left + targetRect.width / 2;
+
+            if (
+              (dragState.index < i && e.clientX > targetCenterX) ||
+              (dragState.index > i && e.clientX < targetCenterX)
+            ) {
+              // Swap items in draftState.dockApps
+              const movedItem = draftState.dockApps.splice(dragState.index, 1)[0];
+              draftState.dockApps.splice(i, 0, movedItem);
+              dragState.index = i;
+              renderDock();
+
+              // Keep dragging visual state on the newly rendered slot
+              const updatedSlots = dockContainer.querySelectorAll('.dock-slot.has-app');
+              if (updatedSlots[i]) {
+                updatedSlots[i].classList.add('dragging-slot');
+              }
+              break;
+            }
+          }
+        }
+      });
+
+      const endSlotPointer = (e) => {
+        if (!dragState) return;
+        const wasDragging = dragState.isDragging;
+        const clickedIndex = dragState.index;
+
+        dragGhost.style.display = 'none';
+        dragState = null;
+
+        if (wasDragging) {
+          renderDock();
+        } else {
+          // It was a clean tap/click without dragging!
+          if (isEditing) {
+            // Remove app from dock
+            draftState.dockApps.splice(clickedIndex, 1);
+            renderDock();
+          } else {
+            launchAppToast(`Opening ${app.name}...`);
+          }
+        }
+      };
+
+      slotEl.addEventListener('pointerup', endSlotPointer);
+      slotEl.addEventListener('pointercancel', endSlotPointer);
+
+      // Fallback click handler when NOT in edit mode (for quick desktop/mobile taps)
+      slotEl.addEventListener('click', () => {
+        if (!isEditing) {
+          launchAppToast(`Opening ${app.name}...`);
+        }
+      });
+    }
+
+    // ============================================================================
+    // 9. ISLAND TABS & CUSTOMIZATION SLIDERS
+    // ============================================================================
+    const tabBtnApps = document.getElementById('tab-btn-apps');
+    const tabBtnCustomize = document.getElementById('tab-btn-customize');
+    const tabIndicator = document.getElementById('tab-indicator');
+    const panelApps = document.getElementById('panel-apps');
+    const panelCustomize = document.getElementById('panel-customize');
+
+    function switchTab(tab) {
+      activeTab = tab;
+      if (tab === 'apps') {
+        tabIndicator.style.transform = 'translateX(0%)';
+        tabBtnApps.classList.replace('text-white/65', 'text-white');
+        tabBtnCustomize.classList.replace('text-white', 'text-white/65');
+        panelApps.classList.remove('hidden');
+        panelCustomize.classList.add('hidden');
+      } else {
+        tabIndicator.style.transform = 'translateX(100%)';
+        tabBtnCustomize.classList.replace('text-white/65', 'text-white');
+        tabBtnApps.classList.replace('text-white', 'text-white/65');
+        panelCustomize.classList.remove('hidden');
+        panelApps.classList.add('hidden');
+      }
+    }
+
+    tabBtnApps.addEventListener('click', () => switchTab('apps'));
+    tabBtnCustomize.addEventListener('click', () => switchTab('customize'));
+
+    // Slider: Dock Slots (3 - 7)
+    sliderSlots.addEventListener('input', (e) => {
+      const newCount = parseInt(e.target.value, 10);
+      draftState.maxSlots = newCount;
+      // Trim excess dock apps if maxSlots is reduced below current count
+      if (draftState.dockApps.length > newCount) {
+        draftState.dockApps = draftState.dockApps.slice(0, newCount);
+      }
+      renderDock();
+    });
+
+    // Slider: Background Opacity
+    sliderOpacity.addEventListener('input', (e) => {
+      draftState.opacity = parseInt(e.target.value, 10);
+      applyVisualStyles(draftState);
+    });
+
+    // Slider: Backdrop Blur
+    sliderBlur.addEventListener('input', (e) => {
+      draftState.blur = parseInt(e.target.value, 10);
+      applyVisualStyles(draftState);
+    });
+
+    // Slider: Corner Radius
+    sliderRadius.addEventListener('input', (e) => {
+      draftState.radius = parseInt(e.target.value, 10);
+      applyVisualStyles(draftState);
+    });
+
+    // Wallpaper Swatches
+    document.querySelectorAll('.wp-swatch').forEach(btn => {
+      btn.addEventListener('click', () => {
+        draftState.wallpaper = btn.dataset.wp;
+        applyVisualStyles(draftState);
+      });
+    });
+
+    // Initial render
+    renderDock();
+  </script>
+</body>
+</html>

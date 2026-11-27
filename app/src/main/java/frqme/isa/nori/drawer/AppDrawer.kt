@@ -2,7 +2,6 @@ package frqme.isa.nori.drawer
 
 import android.view.ViewConfiguration
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +48,10 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 
@@ -61,6 +64,7 @@ import kotlinx.coroutines.delay
 fun AppDrawer(
     apps: List<AppInfo>,
     accent: Color,
+    hazeState: HazeState,
     controller: DrawerController,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -186,9 +190,23 @@ fun AppDrawer(
                     alpha = p
                 },
         ) {
-            // Dark frosted sheet rendered as a smooth AGSL gradient.
+            // Source-backed frosted sheet. The dark gradient stays as a light
+            // depth tint; Haze provides the real blur from the wallpaper.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .hazeEffect(
+                        state = hazeState,
+                        style = HazeStyle(
+                            backgroundColor = Color.Transparent,
+                            tint = HazeTint(Color(0xFF0B0F18).copy(alpha = 0.42f)),
+                            blurRadius = 20.dp,
+                            noiseFactor = 0f,
+                        ),
+                    ),
+            )
             DrawerBackdrop(
-                alpha = 0x8C / 255f,
+                alpha = 0x2E / 255f,
                 modifier = Modifier.fillMaxSize(),
             )
 
@@ -208,7 +226,15 @@ fun AppDrawer(
                     .fillMaxWidth()
                     .height(48.dp)
                     .clip(RoundedCornerShape(24.dp))
-                    .background(Color.White.copy(alpha = 0.05f))
+                    .hazeEffect(
+                        state = hazeState,
+                        style = HazeStyle(
+                            backgroundColor = Color.Transparent,
+                            tint = HazeTint(Color.White.copy(alpha = 0.1f)),
+                            blurRadius = 12.dp,
+                            noiseFactor = 0f,
+                        ),
+                    )
                     .border(0.5.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(24.dp))
                     .padding(horizontal = 14.dp),
                 contentAlignment = Alignment.CenterStart,

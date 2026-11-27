@@ -1,9 +1,11 @@
 package frqme.isa.nori.ui
 
 import android.graphics.Rect
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import android.view.ViewConfiguration
 import androidx.compose.foundation.background
@@ -28,6 +30,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.hazeSource
+import dev.chrisbanes.haze.rememberHazeState
 import frqme.isa.nori.belt.BeltPhase
 import frqme.isa.nori.belt.SelectionRipple
 import frqme.isa.nori.belt.TiltDirection
@@ -37,8 +41,10 @@ import frqme.isa.nori.drawer.AppDrawer
 import frqme.isa.nori.drawer.DrawerPhase
 import frqme.isa.nori.drawer.rememberDrawerController
 import frqme.isa.nori.drawer.rememberInstalledApps
+import frqme.isa.nori.ui.home.DockEditOverlay
 import frqme.isa.nori.ui.home.HomeDock
 import frqme.isa.nori.ui.home.RiceClock
+import frqme.isa.nori.ui.home.rememberDockSettingsStore
 import frqme.isa.nori.wallpaper.PaletteExtractor
 import frqme.isa.nori.wallpaper.WallpaperCanvas
 import frqme.isa.nori.wallpaper.seedPresets
@@ -65,11 +71,41 @@ fun NoriLauncherRoot(
     val presets = remember { seedPresets() }
     val controller = rememberBeltController()
     val drawerController = rememberDrawerController()
+    val dockStore = rememberDockSettingsStore()
+    val hazeState = rememberHazeState()
     // Start the one-time app/icon load at launcher startup, not on first drag.
     val drawerIconPx = with(density) { 52.dp.toPx().toInt().coerceAtLeast(1) }
     val apps = rememberInstalledApps(drawerIconPx)
 
     var activeIndex by remember { mutableIntStateOf(0) }
+    // Dock editor: work on a draft so Cancel can restore everything, including
+    // the wallpaper previewed while Customize is open.
+    var dockEditing by remember { mutableStateOf(false) }
+    var dockDraft by remember { mutableStateOf(dockStore.saved) }
+    var dockOriginalWallpaper by remember { mutableIntStateOf(0) }
+    val activeDockSettings = if (dockEditing) dockDraft else dockStore.saved
+    val editProgress by animateFloatAsState(
+        targetValue = if (dockEditing) 1f else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "dock-edit-progress",
+    )
+
+    fun beginDockEdit() {
+        if (dockEditing) return
+        dockOriginalWallpaper = activeIndex
+        dockDraft = dockStore.saved.copy(wallpaperIndex = activeIndex)
+        dockEditing = true
+    }
+
+    fun cancelDockEdit() {
+        activeIndex = dockOriginalWallpaper.coerceIn(0, presets.lastIndex)
+        dockEditing = false
+    }
+
+    fun saveDockEdit() {
+        dockStore.save(dockDraft.copy(wallpaperIndex = activeIndex))
+        dockEditing = false
+    }
     var rippleTrigger by remember { mutableIntStateOf(0) }
     var rippleColor by remember { mutableStateOf(Color.White) }
     val activePreset = presets[activeIndex]
@@ -93,6 +129,8 @@ fun NoriLauncherRoot(
     // Read from the root pointer handler as a stable State holder so the
     // gesture block never captures a stale null rectangle.
     val dockBounds = remember { mutableStateOf<Rect?>(null) }
+
+    BackHandler(enabled = dockEditing) { cancelDockEdit() }
 
     PredictiveBackHandler(enabled = controller.phase != BeltPhase.CLOSED) { events ->
         try {
@@ -125,22 +163,42 @@ fun NoriLauncherRoot(
     val screenHeightPx = context.resources.displayMetrics.heightPixels.toFloat()
 
     Box(modifier.fillMaxSize()) {
-        WallpaperCanvas(
-            preset = activePreset,
-            // Cheap, bounded blur. Read inside the graphics layer so progress
-            // frames don't trigger full-tree recomposition.
-            blurRadius = {
-                activePreset.blurRadius +
-                    controller.progress.value * 6f +
-                    drawerController.progress.value * 20f
-            },
-            // No film-grain layer over the live wallpaper on the home surface.
-            grainIntensity = 0f,
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    // Keep the wallpaper untransformed while the dock is being
+                    // edited so Haze can sample it at native resolution.
+                    scaleX = 1f
+                    scaleY = 1f
+                }
+                .hazeSource(state = hazeState),
+        ) {
+            WallpaperCanvas(
+                preset = activePreset,
+                // Cheap, bounded blur. Read inside the graphics layer so progress
+                // frames don't trigger full-tree recomposition.
+                blurRadius = {
+                    // The dock editor, drawer sheet and drawer search bar use
+                    // Haze effects; only the belt keeps a global wallpaper blur.
+                    activePreset.blurRadius + controller.progress.value * 6f
+                },
+                // No film-grain layer over the live wallpaper on the home surface.
+                grainIntensity = 0f,
+            )
+        }
+
+        // Depth scrim keeps the editor islands legible over any wallpaper.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = editProgress * 0.24f }
+                .background(Color(0xFF05080F)),
         )
 
         // One full-screen surface: long-press opens the belt, vertical drag
         // opens the drawer from anywhere on the home screen.
-        if (controller.phase == BeltPhase.CLOSED) {
+        if (controller.phase == BeltPhase.CLOSED && !dockEditing) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -298,14 +356,16 @@ fun NoriLauncherRoot(
                 .fillMaxSize()
                 .graphicsLayer {
                     val t = controller.progress.value
-                    val scale = 1f - 0.25f * t
+                    val e = editProgress
+                    val scale = (1f - 0.25f * t) * (1f - 0.08f * e)
                     scaleX = scale
                     scaleY = scale
                     rotationZ = tilt.homeRotationZ * t
                     rotationY = tilt.homeRotationY * t
                     cameraDistance = 16f * density.density
                     // No drawer dim: the frosted sheet supplies its own tint.
-                    alpha = 1f - 0.38f * t
+                    // Dock edit mode replaces the home layer with its overlay.
+                    alpha = (1f - 0.38f * t) * (1f - e)
                 },
         ) {
             RiceClock(
@@ -326,11 +386,16 @@ fun NoriLauncherRoot(
             )
 
             HomeDock(
+                apps = apps,
+                settings = activeDockSettings,
+                preset = activePreset,
+                hazeState = hazeState,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .padding(bottom = 16.dp),
                 onBounds = { dockBounds.value = it },
+                onEditRequest = { beginDockEdit() },
             )
         }
 
@@ -361,10 +426,31 @@ fun NoriLauncherRoot(
             AppDrawer(
                 apps = apps,
                 accent = accent,
+                hazeState = hazeState,
                 controller = drawerController,
                 onDismiss = { drawerController.close() },
                 modifier = Modifier.fillMaxSize(),
                 interactive = drawerController.phase == DrawerPhase.OPEN,
+            )
+        }
+
+        // Keep the overlay composed through the exit animation; its own
+        // graphicsLayer reads editProgress, so no per-frame recomposition.
+        if (dockEditing || editProgress > 0f) {
+            DockEditOverlay(
+                apps = apps,
+                preset = activePreset,
+                presets = presets,
+                draft = dockDraft,
+                hazeState = hazeState,
+                onDraftChange = { dockDraft = it },
+                onSave = { saveDockEdit() },
+                onCancel = { cancelDockEdit() },
+                onWallpaperPreview = { index ->
+                    activeIndex = index.coerceIn(0, presets.lastIndex)
+                },
+                editProgress = { editProgress },
+                modifier = Modifier.fillMaxSize(),
             )
         }
 
