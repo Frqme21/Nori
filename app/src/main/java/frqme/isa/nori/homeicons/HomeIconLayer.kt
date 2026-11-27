@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -183,30 +184,25 @@ fun HomeIconLayer(
                     )
                 }
                 val isExpanded = item.width > 1 || item.height > 1
-                if (app == null) {
-                    Box(
-                        Modifier
-                            .fillMaxSize()
-                            .padding(4.dp)
-                            .clip(RoundedCornerShape(iconRadius.dp))
-                            .background(Color(0xFF1E2230))
-                            .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(iconRadius.dp)),
-                    )
-                } else {
-                    val iconBmp = app.displayIcon(iconPack, packPackage)
+                if (item.isFolder) {
+                    // Folder tile rendering (bento)
+                    val folderIconsBmps = item.folderPackages.mapNotNull { pkg ->
+                        apps.firstOrNull { it.packageName == pkg }?.displayIcon(iconPack, packPackage)
+                    }.take(4)
                     if (!isExpanded) {
-                        // 1x1: render icon centered at configured size, no background/border
                         Box(
                             Modifier
                                 .fillMaxSize()
                                 .padding(4.dp)
                                 .clip(RoundedCornerShape(iconRadius.dp))
+                                .background(Color(0xFF2A2E3F).copy(alpha = 0.85f))
+                                .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(iconRadius.dp))
+                                .padding(6.dp)
                                 .pointerInput(item.id, resizingId) {
                                     awaitPointerEventScope {
                                         while (true) {
                                             val down = awaitFirstDown(requireUnconsumed = false)
                                             if (resizingId != null) {
-                                                // wait for release then clear
                                                 do {
                                                     val ev = awaitPointerEvent()
                                                     val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
@@ -261,11 +257,198 @@ fun HomeIconLayer(
                                                 if (didMove) movingId = null
                                             }
                                             if (!menuShown && !didMove && movingId != item.id && resizingId == null) {
-                                                if (item.isFolder) {
-                                                    openFolderId = item.id
-                                                } else if (app != null) {
-                                                    launchApp(context, app)
+                                                openFolderId = item.id
+                                            }
+                                        }
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Row {
+                                    for (i in 0 until 2) {
+                                        val bmp = folderIconsBmps.getOrNull(i)
+                                        Box(Modifier.size(14.dp).padding(1.dp), contentAlignment = Alignment.Center) {
+                                            if (bmp != null) Image(bitmap = bmp, contentDescription = null, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(3.dp)))
+                                        }
+                                    }
+                                }
+                                Row {
+                                    for (i in 2 until 4) {
+                                        val bmp = folderIconsBmps.getOrNull(i)
+                                        Box(Modifier.size(14.dp).padding(1.dp), contentAlignment = Alignment.Center) {
+                                            if (bmp != null) Image(bitmap = bmp, contentDescription = null, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(3.dp)))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        // Expanded folder: show 2-column grid
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .padding(4.dp)
+                                .clip(RoundedCornerShape(iconRadius.dp))
+                                .background(Color(0xFF2A2E3F).copy(alpha = 0.85f))
+                                .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(iconRadius.dp))
+                                .padding(8.dp)
+                                .pointerInput(item.id, resizingId) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            if (resizingId != null) {
+                                                do {
+                                                    val ev = awaitPointerEvent()
+                                                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (!ch.pressed) break
+                                                } while (true)
+                                                resizingId = null
+                                                continue
+                                            }
+                                            var menuShown = false
+                                            var didMove = false
+                                            var startCol = item.column
+                                            var startRow = item.row
+                                            var totalX = 0f
+                                            var totalY = 0f
+                                            val menuJob = scope.launch {
+                                                delay(400L)
+                                                if (!didMove && resizingId == null) {
+                                                    showMenu = true
+                                                    menuShown = true
                                                 }
+                                            }
+                                            val moveJob = scope.launch {
+                                                delay(900L)
+                                                if (down.pressed && resizingId == null) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    showMenu = false
+                                                    movingId = item.id
+                                                    didMove = true
+                                                    startCol = item.column
+                                                    startRow = item.row
+                                                    totalX = 0f
+                                                    totalY = 0f
+                                                }
+                                            }
+                                            try {
+                                                do {
+                                                    val ev = awaitPointerEvent()
+                                                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (didMove) {
+                                                        ch.consume()
+                                                        totalX += (ch.position.x - ch.previousPosition.x)
+                                                        totalY += (ch.position.y - ch.previousPosition.y)
+                                                        val newCol = (startCol + (totalX / cellPxW).roundToInt()).coerceIn(0, HOME_ICON_COLUMNS - item.width)
+                                                        val newRow = (startRow + (totalY / cellPxH).roundToInt()).coerceIn(0, HOME_ICON_ROWS - item.height)
+                                                        onMove(item.id, newCol, newRow)
+                                                    }
+                                                    if (!ch.pressed) break
+                                                } while (true)
+                                            } finally {
+                                                menuJob.cancel()
+                                                moveJob.cancel()
+                                                if (didMove) movingId = null
+                                            }
+                                            if (!menuShown && !didMove && movingId != item.id && resizingId == null) {
+                                                openFolderId = item.id
+                                            }
+                                        }
+                                    }
+                                },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                folderIconsBmps.chunked(2).take(2).forEach { rowIcons ->
+                                    Row {
+                                        rowIcons.forEach { bmp ->
+                                            Box(Modifier.size(18.dp).padding(2.dp), contentAlignment = Alignment.Center) {
+                                                Image(bitmap = bmp, contentDescription = null, modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(4.dp)))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if (app == null) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .padding(4.dp)
+                            .clip(RoundedCornerShape(iconRadius.dp))
+                            .background(Color(0xFF1E2230))
+                            .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(iconRadius.dp)),
+                    )
+                } else {
+                    val iconBmp = app.displayIcon(iconPack, packPackage)
+                    if (!isExpanded) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .padding(4.dp)
+                                .clip(RoundedCornerShape(iconRadius.dp))
+                                .pointerInput(item.id, resizingId) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            if (resizingId != null) {
+                                                do {
+                                                    val ev = awaitPointerEvent()
+                                                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (!ch.pressed) break
+                                                } while (true)
+                                                resizingId = null
+                                                continue
+                                            }
+                                            var menuShown = false
+                                            var didMove = false
+                                            var startCol = item.column
+                                            var startRow = item.row
+                                            var totalX = 0f
+                                            var totalY = 0f
+                                            val menuJob = scope.launch {
+                                                delay(400L)
+                                                if (!didMove && resizingId == null) {
+                                                    showMenu = true
+                                                    menuShown = true
+                                                }
+                                            }
+                                            val moveJob = scope.launch {
+                                                delay(900L)
+                                                if (down.pressed && resizingId == null) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    showMenu = false
+                                                    movingId = item.id
+                                                    didMove = true
+                                                    startCol = item.column
+                                                    startRow = item.row
+                                                    totalX = 0f
+                                                    totalY = 0f
+                                                }
+                                            }
+                                            try {
+                                                do {
+                                                    val ev = awaitPointerEvent()
+                                                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (didMove) {
+                                                        ch.consume()
+                                                        totalX += (ch.position.x - ch.previousPosition.x)
+                                                        totalY += (ch.position.y - ch.previousPosition.y)
+                                                        val newCol = (startCol + (totalX / cellPxW).roundToInt()).coerceIn(0, HOME_ICON_COLUMNS - item.width)
+                                                        val newRow = (startRow + (totalY / cellPxH).roundToInt()).coerceIn(0, HOME_ICON_ROWS - item.height)
+                                                        onMove(item.id, newCol, newRow)
+                                                    }
+                                                    if (!ch.pressed) break
+                                                } while (true)
+                                            } finally {
+                                                menuJob.cancel()
+                                                moveJob.cancel()
+                                                if (didMove) movingId = null
+                                            }
+                                            if (!menuShown && !didMove && movingId != item.id && resizingId == null && app != null) {
+                                                launchApp(context, app)
                                             }
                                         }
                                     }
@@ -275,13 +458,10 @@ fun HomeIconLayer(
                             Image(
                                 bitmap = iconBmp,
                                 contentDescription = app.label,
-                                modifier = Modifier
-                                    .size(iconSizeDp.dp)
-                                    .clip(RoundedCornerShape(iconRadius.dp)),
+                                modifier = Modifier.size(iconSizeDp.dp).clip(RoundedCornerShape(iconRadius.dp)),
                             )
                         }
                     } else {
-                        // Expanded: sampled background from icon, icon centered at 48.dp
                         val bg = remember(iconBmp) { sampleBackgroundColor(iconBmp) }
                         Box(
                             Modifier
@@ -348,23 +528,15 @@ fun HomeIconLayer(
                                                 moveJob.cancel()
                                                 if (didMove) movingId = null
                                             }
-                                            if (!menuShown && !didMove && movingId != item.id && resizingId == null) {
-                                                if (item.isFolder) {
-                                                    openFolderId = item.id
-                                                } else if (app != null) {
-                                                    launchApp(context, app)
-                                                }
+                                            if (!menuShown && !didMove && movingId != item.id && resizingId == null && app != null) {
+                                                launchApp(context, app)
                                             }
                                         }
                                     }
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Image(
-                                bitmap = iconBmp,
-                                contentDescription = app.label,
-                                modifier = Modifier.size(iconSizeDp.dp),
-                            )
+                            Image(bitmap = iconBmp, contentDescription = app.label, modifier = Modifier.size(iconSizeDp.dp))
                         }
                     }
                 }
@@ -407,7 +579,7 @@ fun HomeIconLayer(
                         ) { Text("Resize", color = Color.White, fontSize = 11.sp) }
                     }
                 }
-                if (resizingId == item.id && app != null) {
+                if (resizingId == item.id) {
                     Box(
                         Modifier
                             .align(Alignment.BottomEnd)
@@ -460,12 +632,14 @@ fun HomeIconLayer(
     openFolderId?.let { fid ->
         val folderItem = items.firstOrNull { it.id == fid && it.isFolder }
         if (folderItem != null) {
+            var editedName by remember(folderItem.id) { mutableStateOf(folderItem.folderName) }
+            var showAddPicker by remember(folderItem.id) { mutableStateOf(false) }
             Box(
                 Modifier
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.5f))
                     .clickable(
-                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        interactionSource = remember { MutableInteractionSource() },
                         indication = null,
                         onClick = { openFolderId = null }
                     ),
@@ -478,18 +652,73 @@ fun HomeIconLayer(
                         .background(Color(0xFF1A1D2B))
                         .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(16.dp))
                         .padding(16.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
                 ) {
-                    Text(
-                        text = folderItem.folderName,
-                        color = Color.White,
-                        fontSize = 18.sp,
+                    Text("Folder", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+                    OutlinedTextField(
+                        value = editedName,
+                        onValueChange = { editedName = it },
+                        label = { Text("Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     )
-                    Text(
-                        text = "Folder: " + folderItem.folderPackages.size + " apps (tap outside to close)",
-                        color = Color.White.copy(alpha = 0.7f),
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
+                    TextButton(onClick = {
+                        onUpdateFolder(folderItem.id, editedName.ifBlank { "Folder" }, folderItem.folderPackages)
+                    }) { Text("Save name") }
+                    Text("Apps (${folderItem.folderPackages.size}):", color = Color.White, modifier = Modifier.padding(top = 8.dp))
+                    folderItem.folderPackages.forEach { pkg ->
+                        val appInfo = apps.firstOrNull { it.packageName == pkg }
+                        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(appInfo?.label ?: pkg, color = Color.White, modifier = Modifier.weight(1f), fontSize = 13.sp)
+                            TextButton(onClick = {
+                                val ai = apps.firstOrNull { it.packageName == pkg }
+                                if (ai != null) launchApp(context, ai)
+                            }) { Text("Open") }
+                            TextButton(onClick = {
+                                val newPkgs = folderItem.folderPackages - pkg
+                                onUpdateFolder(folderItem.id, editedName.ifBlank { "Folder" }, newPkgs)
+                            }) { Text("Remove") }
+                        }
+                    }
+                    TextButton(onClick = { showAddPicker = true }) { Text("+ Add Apps") }
+                    TextButton(onClick = { openFolderId = null }) { Text("Close") }
+                }
+            }
+            if (showAddPicker) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.5f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { showAddPicker = false }
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        Modifier
+                            .padding(24.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xFF1A1D2B))
+                            .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(16.dp))
+                            .padding(16.dp)
+                            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
+                    ) {
+                        Text("Add to folder", color = Color.White, fontSize = 16.sp)
+                        apps.filter { it.packageName !in folderItem.folderPackages }.take(30).forEach { appInfo ->
+                            TextButton(onClick = {
+                                val newPkgs = folderItem.folderPackages + appInfo.packageName
+                                onUpdateFolder(folderItem.id, editedName.ifBlank { "Folder" }, newPkgs)
+                                showAddPicker = false
+                            }) { Text(appInfo.label, color = Color.White) }
+                        }
+                        TextButton(onClick = { showAddPicker = false }) { Text("Cancel") }
+                    }
                 }
             }
         } else {

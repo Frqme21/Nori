@@ -1026,12 +1026,20 @@ fun NoriLauncherRoot(
                 onDismiss = { drawerController.close() },
                 onAddToHome = { pkg ->
                     val current = homeIconStore.saved
-                    if (current.any { it.packageName == pkg }) return@AppDrawer
+                    if (current.any { it.packageName == pkg && !it.isFolder }) return@AppDrawer
                     val blocked = widgetStore.saved.flatMap { w ->
                         (0 until w.width).flatMap { dx -> (0 until w.height).map { dy -> (w.column + dx) to (w.row + dy) } }
                     }.toSet()
                     val pos = nextFreeIconPosition(current, blocked) ?: return@AppDrawer
                     homeIconStore.save(current + HomeIconItem(packageName = pkg, column = pos.first, row = pos.second))
+                },
+                onCreateFolder = {
+                    val current = homeIconStore.saved
+                    val blocked = widgetStore.saved.flatMap { w ->
+                        (0 until w.width).flatMap { dx -> (0 until w.height).map { dy -> (w.column + dx) to (w.row + dy) } }
+                    }.toSet()
+                    val pos = nextFreeIconPosition(current, blocked) ?: return@AppDrawer
+                    homeIconStore.save(current + HomeIconItem(packageName = "", column = pos.first, row = pos.second, isFolder = true, folderName = "Folder", folderPackages = emptyList()))
                 },
                 modifier = Modifier.fillMaxSize(),
                 interactive = drawerController.phase == DrawerPhase.OPEN,

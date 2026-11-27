@@ -76,6 +76,7 @@ fun AppDrawer(
     controller: DrawerController,
     onDismiss: () -> Unit,
     onAddToHome: (String) -> Unit = {},
+    onCreateFolder: () -> Unit = {},
     modifier: Modifier = Modifier,
     interactive: Boolean = true,
 ) {
@@ -327,6 +328,7 @@ fun AppDrawer(
                                     modifier = Modifier.weight(1f),
                                     onClick = { launchApp(context, app) },
                                     onLongPress = { onAddToHome(app.packageName) },
+                                    onCreateFolder = onCreateFolder,
                                 )
                             }
                         }
@@ -370,6 +372,7 @@ private fun AppTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
     onLongPress: () -> Unit = {},
+    onCreateFolder: () -> Unit = {},
 ) {
     var showMenu by remember { mutableStateOf(false) }
     Box(modifier = modifier) {
@@ -411,20 +414,35 @@ private fun AppTile(
             )
         }
         if (showMenu) {
-            Box(
+            Column(
                 Modifier
                     .align(Alignment.TopCenter)
-                    .offset(y = (-44).dp)
+                    .offset(y = (-70).dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(Color(0xFF1A1D2B))
                     .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
-                    .clickable {
-                        showMenu = false
-                        onLongPress()
-                    }
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .padding(4.dp),
             ) {
-                Text("Add to Home", color = Color.White, fontSize = 11.sp)
+                Box(
+                    Modifier
+                        .clickable {
+                            showMenu = false
+                            onLongPress()
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Text("Add to Home", color = Color.White, fontSize = 11.sp)
+                }
+                Box(
+                    Modifier
+                        .clickable {
+                            showMenu = false
+                            onCreateFolder()
+                        }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Text("New Folder", color = Color.White, fontSize = 11.sp)
+                }
             }
         }
     }
