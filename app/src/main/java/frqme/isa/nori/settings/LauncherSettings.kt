@@ -29,6 +29,8 @@ data class LauncherSettings(
     val activeWallpaperId: String = "wall-1",
     val hiddenWallpaperIds: Set<String> = emptySet(),
     val homeIconsEnabled: Boolean = false,
+    /** Default home icon size in dp (used for home screen icons). */
+    val homeIconSize: Float = 48f,
 )
 
 class LauncherSettingsStore(context: Context) {
@@ -58,6 +60,7 @@ class LauncherSettingsStore(context: Context) {
                 ?.toSet()
                 ?: emptySet(),
             homeIconsEnabled = prefs.getBoolean("homeIconsEnabled", false),
+            homeIconSize = prefs.getFloat("homeIconSize", 48f).coerceIn(28f, 80f),
         )
     }
 
@@ -71,6 +74,7 @@ class LauncherSettingsStore(context: Context) {
             .putString("activeWallpaperId", settings.activeWallpaperId)
             .putString("hiddenWallpaperIds", settings.hiddenWallpaperIds.joinToString(","))
             .putBoolean("homeIconsEnabled", settings.homeIconsEnabled)
+            .putFloat("homeIconSize", settings.homeIconSize.coerceIn(28f, 80f))
             .apply()
         saved = settings
     }

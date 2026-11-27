@@ -70,6 +70,7 @@ fun SettingsScreen(
     onIconPackChange: (IconPackStyle) -> Unit,
     onIconPackPackageChange: (String?) -> Unit,
     onIconCornerRadiusChange: (Float) -> Unit,
+    onHomeIconSizeChange: (Float) -> Unit,
     dockPreview: @Composable () -> Unit,
     onOpenDockEditor: () -> Unit,
     onOpenWallpaperManager: () -> Unit,
@@ -301,6 +302,34 @@ fun SettingsScreen(
                             range = 0f..24f,
                             steps = 24,
                             onValueChange = onIconCornerRadiusChange,
+                            onInteractionChange = { previewing = it },
+                        )
+                    }
+                }
+            }
+            item {
+                SettingsSection(title = "Home icons") {
+                    Column(
+                        Modifier.padding(start = 42.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    ) {
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                            Text(
+                                text = "Default icon size",
+                                color = Color.White.copy(alpha = 0.78f),
+                                fontSize = 13.sp,
+                            )
+                            Text(
+                                text = "${settings.homeIconSize.roundToInt()} dp",
+                                color = Color.White.copy(alpha = 0.55f),
+                                fontSize = 12.sp,
+                            )
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        GlassSlider(
+                            value = settings.homeIconSize,
+                            range = 28f..80f,
+                            steps = 52,
+                            onValueChange = onHomeIconSizeChange,
                             onInteractionChange = { previewing = it },
                         )
                     }

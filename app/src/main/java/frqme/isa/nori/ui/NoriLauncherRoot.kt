@@ -619,6 +619,7 @@ fun NoriLauncherRoot(
                 iconPack = settings.iconPack,
                 iconRadius = settings.iconCornerRadius,
                 packPackage = settings.iconPackPackage,
+                iconSizeDp = settings.homeIconSize,
                 enabled = settings.homeIconsEnabled,
                 onBounds = { homeIconBounds.value = it },
                 onRemove = { id -> homeIconStore.save(homeIconStore.saved.filterNot { it.id == id }) },
@@ -959,6 +960,9 @@ fun NoriLauncherRoot(
                 },
                 onIconCornerRadiusChange = { radius ->
                     settingsStore.save(settingsStore.saved.copy(iconCornerRadius = radius))
+                },
+                onHomeIconSizeChange = { size ->
+                    settingsStore.save(settingsStore.saved.copy(homeIconSize = size))
                 },
                 dockPreview = {
                     HomeDock(

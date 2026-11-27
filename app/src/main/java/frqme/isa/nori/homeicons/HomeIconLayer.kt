@@ -101,6 +101,7 @@ fun HomeIconLayer(
     iconPack: IconPackStyle,
     iconRadius: Float,
     packPackage: String?,
+    iconSizeDp: Float = 48f,
     enabled: Boolean,
     modifier: Modifier = Modifier,
     onBounds: (List<Rect>) -> Unit = {},
@@ -175,11 +176,9 @@ fun HomeIconLayer(
                 } else {
                     val iconBmp = app.displayIcon(iconPack, packPackage)
                     if (!isExpanded) {
-                        // 1x1: render icon directly, no background/border
-                        Image(
-                            bitmap = iconBmp,
-                            contentDescription = app.label,
-                            modifier = Modifier
+                        // 1x1: render icon centered at configured size, no background/border
+                        Box(
+                            Modifier
                                 .fillMaxSize()
                                 .padding(4.dp)
                                 .clip(RoundedCornerShape(iconRadius.dp))
@@ -189,7 +188,16 @@ fun HomeIconLayer(
                                     },
                                     onLongClick = { if (resizingId == null) showMenu = true },
                                 ),
-                        )
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Image(
+                                bitmap = iconBmp,
+                                contentDescription = app.label,
+                                modifier = Modifier
+                                    .size(iconSizeDp.dp)
+                                    .clip(RoundedCornerShape(iconRadius.dp)),
+                            )
+                        }
                     } else {
                         // Expanded: sampled background from icon, icon centered at 48.dp
                         val bg = remember(iconBmp) { sampleBackgroundColor(iconBmp) }
@@ -211,7 +219,7 @@ fun HomeIconLayer(
                             Image(
                                 bitmap = iconBmp,
                                 contentDescription = app.label,
-                                modifier = Modifier.size(48.dp),
+                                modifier = Modifier.size(iconSizeDp.dp),
                             )
                         }
                     }
