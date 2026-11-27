@@ -894,9 +894,38 @@ fun NoriLauncherRoot(
                     val blocked = widgetStore.saved.flatMap { w2 ->
                         (0 until w2.width).flatMap { dx -> (0 until w2.height).map { dy -> (w2.column + dx) to (w2.row + dy) } }
                     }.toSet()
+                    // Check for merge: if target is 1x1 and dropped onto another 1x1 item (not self)
+                    if (target.width == 1 && target.height == 1) {
+                        val others = current.filter { it.id != id }
+                        val onto = others.firstOrNull { other ->
+                            moved.column >= other.column && moved.column < other.column + other.width &&
+                            moved.row >= other.row && moved.row < other.row + other.height
+                        }
+                        if (onto != null && onto.width == 1 && onto.height == 1) {
+                            // merge
+                            val newList = current.filter { it.id != id && it.id != onto.id }.toMutableList()
+                            val folderPkgs = if (onto.isFolder) onto.folderPackages.toMutableList() else mutableListOf<String>().apply {
+                                if (onto.packageName.isNotBlank()) add(onto.packageName)
+                            }
+                            if (target.packageName.isNotBlank()) folderPkgs.add(target.packageName)
+                            if (target.isFolder) folderPkgs.addAll(target.folderPackages)
+                            newList.add(onto.copy(
+                                packageName = "",
+                                isFolder = true,
+                                folderName = if (onto.isFolder) onto.folderName else "Folder",
+                                folderPackages = folderPkgs.distinct(),
+                            ))
+                            homeIconStore.save(newList)
+                            return@HomeIconLayer
+                        }
+                    }
                     if (fits(moved, current.filter { it.id != id }, blocked)) {
                         homeIconStore.save(current.map { if (it.id == id) moved else it })
                     }
+                },
+                onUpdateFolder = { id, name, pkgs ->
+                    val current = homeIconStore.saved
+                    homeIconStore.save(current.map { if (it.id == id) it.copy(folderName = name, folderPackages = pkgs) else it })
                 },
                 modifier = Modifier
                     .fillMaxSize()
