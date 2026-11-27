@@ -26,10 +26,8 @@ data class HomeIconItem(
 )
 
 fun HomeIconItem.clamped(): HomeIconItem = copy(
-    width = width.coerceIn(1, HOME_ICON_MAX_SPAN),
-    height = height.coerceIn(1, HOME_ICON_MAX_SPAN),
-    column = column.coerceIn(0, HOME_ICON_COLUMNS - width.coerceIn(1, HOME_ICON_MAX_SPAN)),
-    row = row.coerceIn(0, HOME_ICON_ROWS - height.coerceIn(1, HOME_ICON_MAX_SPAN)),
+    width = width.coerceIn(1, HOME_ICON_MAX_SPAN).coerceAtMost(HOME_ICON_COLUMNS - column).coerceAtLeast(1),
+    height = height.coerceIn(1, HOME_ICON_MAX_SPAN).coerceAtMost(HOME_ICON_ROWS - row).coerceAtLeast(1),
 )
 
 internal fun overlaps(a: HomeIconItem, b: HomeIconItem): Boolean =
@@ -38,17 +36,26 @@ internal fun overlaps(a: HomeIconItem, b: HomeIconItem): Boolean =
         a.row < b.row + b.height &&
         a.row + a.height > b.row
 
-internal fun fits(item: HomeIconItem, others: List<HomeIconItem>): Boolean =
-    item.column >= 0 && item.row >= 0 &&
-        item.column + item.width <= HOME_ICON_COLUMNS &&
-        item.row + item.height <= HOME_ICON_ROWS &&
-        others.none { it.id != item.id && overlaps(it, item) }
+internal fun fits(item: HomeIconItem, others: List<HomeIconItem>, blocked: Set<Pair<Int, Int>> = emptySet()): Boolean {
+    if (item.column < 0 || item.row < 0 ||
+        item.column + item.width > HOME_ICON_COLUMNS ||
+        item.row + item.height > HOME_ICON_ROWS) return false
+    for (r in item.row until item.row + item.height) {
+        for (c in item.column until item.column + item.width) {
+            if ((c to r) in blocked) return false
+        }
+    }
+    return others.none { it.id != item.id && overlaps(it, item) }
+}
 
-fun nextFreeIconPosition(items: List<HomeIconItem>): Pair<Int, Int>? {
+fun nextFreeIconPosition(
+    items: List<HomeIconItem>,
+    blocked: Set<Pair<Int, Int>> = emptySet(),
+): Pair<Int, Int>? {
     for (row in 0 until HOME_ICON_ROWS) {
         for (column in 0 until HOME_ICON_COLUMNS) {
             val probe = HomeIconItem(packageName = "", column = column, row = row)
-            if (fits(probe, items)) return column to row
+            if (fits(probe, items, blocked)) return column to row
         }
     }
     return null

@@ -2,8 +2,11 @@ package frqme.isa.nori.drawer
 
 import android.view.ViewConfiguration
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -71,6 +75,7 @@ fun AppDrawer(
     hazeState: HazeState,
     controller: DrawerController,
     onDismiss: () -> Unit,
+    onAddToHome: (String) -> Unit = {},
     modifier: Modifier = Modifier,
     interactive: Boolean = true,
 ) {
@@ -321,6 +326,7 @@ fun AppDrawer(
                                     packPackage = packPackage,
                                     modifier = Modifier.weight(1f),
                                     onClick = { launchApp(context, app) },
+                                    onLongPress = { onAddToHome(app.packageName) },
                                 )
                             }
                         }
@@ -363,25 +369,63 @@ private fun AppTile(
     packPackage: String?,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
+    onLongPress: () -> Unit = {},
 ) {
-    Column(
-        modifier = modifier.clickable(enabled = enabled, onClick = onClick),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Image(
-            bitmap = app.displayIcon(iconPack, packPackage),
-            contentDescription = null,
+    var showMenu by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        if (showMenu) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { showMenu = false },
+                    ),
+            )
+        }
+        Column(
             modifier = Modifier
-                .size(52.dp)
-                .clip(RoundedCornerShape(iconRadius.dp)),
-        )
-        Spacer(Modifier.height(7.dp))
-        Text(
-            text = app.label,
-            color = Color.White.copy(alpha = 0.86f),
-            fontSize = 12.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+                .fillMaxWidth()
+                .combinedClickable(
+                    enabled = enabled,
+                    onClick = onClick,
+                    onLongClick = { showMenu = true },
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Image(
+                bitmap = app.displayIcon(iconPack, packPackage),
+                contentDescription = null,
+                modifier = Modifier
+                    .size(52.dp)
+                    .clip(RoundedCornerShape(iconRadius.dp)),
+            )
+            Spacer(Modifier.height(7.dp))
+            Text(
+                text = app.label,
+                color = Color.White.copy(alpha = 0.86f),
+                fontSize = 12.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (showMenu) {
+            Box(
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = (-44).dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF1A1D2B))
+                    .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
+                    .clickable {
+                        showMenu = false
+                        onLongPress()
+                    }
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Text("Add to Home", color = Color.White, fontSize = 11.sp)
+            }
+        }
     }
 }

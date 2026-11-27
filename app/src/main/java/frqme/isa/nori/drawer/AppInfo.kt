@@ -17,6 +17,9 @@ data class AppInfo(
     val themedIcon: ImageBitmap? = null,
     /** Icon supplied by the selected third-party icon pack, if it has one. */
     val packIcon: ImageBitmap? = null,
+    val isAdaptive: Boolean = false,
+    val adaptiveBackground: ImageBitmap? = null,
+    val adaptiveForeground: ImageBitmap? = null,
 ) {
     val searchKey: String = "$label $packageName".lowercase(Locale.getDefault())
 

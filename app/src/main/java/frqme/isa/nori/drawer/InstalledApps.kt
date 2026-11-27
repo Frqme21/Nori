@@ -59,6 +59,23 @@ fun rememberInstalledApps(
                         val packageName = resolveInfo.activityInfo.packageName
                         val className = resolveInfo.activityInfo.name
                         val drawableName = loader?.drawableNameFor(packageName, className)
+                        val isAdaptive = drawable is AdaptiveIconDrawable
+                        val adaptiveBg = if (drawable is AdaptiveIconDrawable) {
+                            drawable.background?.let { bg ->
+                                val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+                                bg.bounds = Rect(0, 0, px, px)
+                                bg.draw(Canvas(bmp))
+                                bmp.asImageBitmap()
+                            }
+                        } else null
+                        val adaptiveFg = if (drawable is AdaptiveIconDrawable) {
+                            drawable.foreground?.let { fg ->
+                                val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+                                fg.bounds = Rect(0, 0, px, px)
+                                fg.draw(Canvas(bmp))
+                                bmp.asImageBitmap()
+                            }
+                        } else null
                         label to AppInfo(
                             label = label,
                             packageName = packageName,
@@ -66,6 +83,9 @@ fun rememberInstalledApps(
                             icon = rasterize(drawable, px),
                             themedIcon = themedIcon(drawable, px, themedColor, iconCornerRadiusPx),
                             packIcon = drawableName?.let { loader.icon(it, px) },
+                            isAdaptive = isAdaptive,
+                            adaptiveBackground = adaptiveBg,
+                            adaptiveForeground = adaptiveFg,
                         )
                     }.getOrNull()
                 }

@@ -71,7 +71,12 @@ import frqme.isa.nori.drawer.rememberDrawerController
 import frqme.isa.nori.drawer.FuzzySearch
 import frqme.isa.nori.drawer.rememberInstalledApps
 import frqme.isa.nori.iconpack.rememberInstalledIconPacks
+import frqme.isa.nori.homeicons.HOME_ICON_MAX_SPAN
+import frqme.isa.nori.homeicons.HomeIconItem
 import frqme.isa.nori.homeicons.HomeIconLayer
+import frqme.isa.nori.homeicons.clamped
+import frqme.isa.nori.homeicons.fits
+import frqme.isa.nori.homeicons.nextFreeIconPosition
 import frqme.isa.nori.homeicons.rememberHomeIconStore
 import frqme.isa.nori.settings.rememberLauncherSettingsStore
 import frqme.isa.nori.ui.home.DockEditOverlay
@@ -588,19 +593,6 @@ fun NoriLauncherRoot(
                     alpha = (1f - 0.38f * t) * (1f - e)
                 },
         ) {
-            HomeIconLayer(
-                items = homeIconStore.saved,
-                apps = apps,
-                iconPack = settings.iconPack,
-                iconRadius = settings.iconCornerRadius,
-                packPackage = settings.iconPackPackage,
-                enabled = settings.homeIconsEnabled,
-                onBounds = { homeIconBounds.value = it },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .padding(horizontal = 12.dp),
-            )
             WidgetLayer(
                 items = if (widgetsEditing) widgetDraft else widgetStore.saved,
                 apps = apps,
@@ -616,6 +608,31 @@ fun NoriLauncherRoot(
                 onRemove = { removeWidget(it) },
                 onChange = { updateWidget(it) },
                 onBounds = { widgetBounds.value = it },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp),
+            )
+            HomeIconLayer(
+                items = homeIconStore.saved,
+                apps = apps,
+                iconPack = settings.iconPack,
+                iconRadius = settings.iconCornerRadius,
+                packPackage = settings.iconPackPackage,
+                enabled = settings.homeIconsEnabled,
+                onBounds = { homeIconBounds.value = it },
+                onRemove = { id -> homeIconStore.save(homeIconStore.saved.filterNot { it.id == id }) },
+                onResize = { id, w, h ->
+                    val current = homeIconStore.saved
+                    val target = current.firstOrNull { it.id == id } ?: return@HomeIconLayer
+                    val resized = target.copy(width = w.coerceIn(1, HOME_ICON_MAX_SPAN), height = h.coerceIn(1, HOME_ICON_MAX_SPAN)).clamped()
+                    val blocked = widgetStore.saved.flatMap { w2 ->
+                        (0 until w2.width).flatMap { dx -> (0 until w2.height).map { dy -> (w2.column + dx) to (w2.row + dy) } }
+                    }.toSet()
+                    if (fits(resized, current.filter { it.id != id }, blocked)) {
+                        homeIconStore.save(current.map { if (it.id == id) resized else it })
+                    }
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
@@ -708,6 +725,15 @@ fun NoriLauncherRoot(
                 hazeState = hazeState,
                 controller = drawerController,
                 onDismiss = { drawerController.close() },
+                onAddToHome = { pkg ->
+                    val current = homeIconStore.saved
+                    if (current.any { it.packageName == pkg }) return@AppDrawer
+                    val blocked = widgetStore.saved.flatMap { w ->
+                        (0 until w.width).flatMap { dx -> (0 until w.height).map { dy -> (w.column + dx) to (w.row + dy) } }
+                    }.toSet()
+                    val pos = nextFreeIconPosition(current, blocked) ?: return@AppDrawer
+                    homeIconStore.save(current + HomeIconItem(packageName = pkg, column = pos.first, row = pos.second))
+                },
                 modifier = Modifier.fillMaxSize(),
                 interactive = drawerController.phase == DrawerPhase.OPEN,
             )
