@@ -209,7 +209,8 @@ fun NoriLauncherRoot(
     // Key themed icons off the target color: the animated accent changes on
     // every frame and would otherwise restart the whole reload mid-transition.
     val drawerIconPx = with(density) { 52.dp.toPx().toInt().coerceAtLeast(1) }
-    val apps = rememberInstalledApps(drawerIconPx, accentTarget.toArgb())
+    val iconCornerRadiusPx = with(density) { settings.iconCornerRadius.dp.toPx() }
+    val apps = rememberInstalledApps(drawerIconPx, accentTarget.toArgb(), iconCornerRadiusPx)
 
     val beltBackActive = remember { mutableStateOf(false) }
     val drawerBackActive = remember { mutableStateOf(false) }
@@ -501,6 +502,7 @@ fun NoriLauncherRoot(
                     preset = activePreset,
                     hazeState = hazeState,
                     iconPack = settings.iconPack,
+                    iconRadius = settings.iconCornerRadius,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
@@ -558,6 +560,7 @@ fun NoriLauncherRoot(
                 apps = apps,
                 accent = accent,
                 iconPack = settings.iconPack,
+                iconRadius = settings.iconCornerRadius,
                 hazeState = hazeState,
                 controller = drawerController,
                 onDismiss = { drawerController.close() },
@@ -610,6 +613,19 @@ fun NoriLauncherRoot(
                 },
                 onIconPackChange = { pack ->
                     settingsStore.save(settingsStore.saved.copy(iconPack = pack))
+                },
+                onIconCornerRadiusChange = { radius ->
+                    settingsStore.save(settingsStore.saved.copy(iconCornerRadius = radius))
+                },
+                dockPreview = {
+                    HomeDock(
+                        apps = apps,
+                        settings = activeDockSettings,
+                        preset = activePreset,
+                        hazeState = hazeState,
+                        iconPack = settings.iconPack,
+                        iconRadius = settings.iconCornerRadius,
+                    )
                 },
                 onOpenDockEditor = {
                     settingsOpen = false

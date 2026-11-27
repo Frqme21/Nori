@@ -4,9 +4,10 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Path
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.drawable.AdaptiveIconDrawable
-import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,6 +31,7 @@ import java.util.Locale
 fun rememberInstalledApps(
     iconPx: Int,
     themedColor: Int = Color.WHITE,
+    iconCornerRadiusPx: Float = 0f,
 ): List<AppInfo> {
     val context = LocalContext.current
     val px = iconPx.coerceAtLeast(1)
@@ -37,7 +39,7 @@ fun rememberInstalledApps(
     // resets to its initial empty value on every key change, which would
     // briefly blank the dock and drawer when the wallpaper changes.
     val apps = remember { mutableStateOf(emptyList<AppInfo>()) }
-    LaunchedEffect(context, px, themedColor) {
+    LaunchedEffect(context, px, themedColor, iconCornerRadiusPx) {
         apps.value = withContext(Dispatchers.IO) {
             val pm = context.packageManager
             val launcher = Intent(Intent.ACTION_MAIN, null)
@@ -56,7 +58,7 @@ fun rememberInstalledApps(
                             packageName = resolveInfo.activityInfo.packageName,
                             className = resolveInfo.activityInfo.name,
                             icon = rasterize(drawable, px),
-                            themedIcon = themedIcon(drawable, px, themedColor),
+                            themedIcon = themedIcon(drawable, px, themedColor, iconCornerRadiusPx),
                         )
                     }.getOrNull()
                 }
@@ -81,11 +83,27 @@ private fun themedIcon(
     drawable: Drawable,
     px: Int,
     themedColor: Int,
+    cornerRadiusPx: Float,
 ): ImageBitmap? {
     val mono = (drawable as? AdaptiveIconDrawable)?.monochrome ?: return null
     val foreground = ColorUtils.blendARGB(themedColor, Color.WHITE, 0.32f)
     val background = ColorUtils.blendARGB(themedColor, Color.BLACK, 0.76f)
-    val tintedForeground = mono.mutate().also { it.setTint(foreground) }
-    val themed = AdaptiveIconDrawable(ColorDrawable(background), tintedForeground)
-    return runCatching { rasterize(themed, px) }.getOrNull()
+    return runCatching {
+        val bitmap = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        // Draw the themed layer into our own rounded mask so the corner
+        // radius is adjustable instead of fixed to the device's icon shape.
+        val bounds = RectF(0f, 0f, px.toFloat(), px.toFloat())
+        val mask = Path().apply {
+            addRoundRect(bounds, cornerRadiusPx, cornerRadiusPx, Path.Direction.CW)
+        }
+        canvas.clipPath(mask)
+        canvas.drawColor(background)
+        val tintedForeground = mono.mutate().also {
+            it.setTint(foreground)
+            it.bounds = Rect(0, 0, px, px)
+        }
+        tintedForeground.draw(canvas)
+        bitmap.asImageBitmap()
+    }.getOrNull()
 }

@@ -66,6 +66,7 @@ fun AppDrawer(
     apps: List<AppInfo>,
     accent: Color,
     iconPack: IconPackStyle = IconPackStyle.SYSTEM,
+    iconRadius: Float = 14f,
     hazeState: HazeState,
     controller: DrawerController,
     onDismiss: () -> Unit,
@@ -315,6 +316,7 @@ fun AppDrawer(
                                     app = app,
                                     enabled = ready,
                                     iconPack = iconPack,
+                                    iconRadius = iconRadius,
                                     modifier = Modifier.weight(1f),
                                     onClick = { launchApp(context, app) },
                                 )
@@ -355,6 +357,7 @@ private fun AppTile(
     app: AppInfo,
     enabled: Boolean,
     iconPack: IconPackStyle,
+    iconRadius: Float,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -369,7 +372,9 @@ private fun AppTile(
                 app.icon
             },
             contentDescription = null,
-            modifier = Modifier.size(52.dp),
+            modifier = Modifier
+                .size(52.dp)
+                .clip(RoundedCornerShape(iconRadius.dp)),
         )
         Spacer(Modifier.height(7.dp))
         Text(

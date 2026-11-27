@@ -61,6 +61,7 @@ fun HomeDock(
     preset: WallpaperPreset,
     hazeState: HazeState,
     iconPack: IconPackStyle = IconPackStyle.SYSTEM,
+    iconRadius: Float = 14f,
     modifier: Modifier = Modifier,
     onBounds: (Rect) -> Unit = {},
     onEditRequest: () -> Unit = {},
@@ -74,6 +75,7 @@ fun HomeDock(
         blurRadius = settings.blur,
         editing = false,
         iconPack = iconPack,
+        iconRadius = iconRadius,
         modifier = modifier,
         onBounds = onBounds,
         onAppClick = { _, app -> launchApp(context, app) },
@@ -94,6 +96,7 @@ fun GlassDockPill(
     hazeState: HazeState,
     blurRadius: Float = 0f,
     iconPack: IconPackStyle = IconPackStyle.SYSTEM,
+    iconRadius: Float = 14f,
     modifier: Modifier = Modifier,
     onBounds: (Rect) -> Unit = {},
     onAppClick: (Int, AppInfo) -> Unit = { _, _ -> },
@@ -206,7 +209,9 @@ fun GlassDockPill(
                         Image(
                             bitmap = iconFor(app, iconPack),
                             contentDescription = app.label,
-                            modifier = Modifier.size(44.dp),
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(iconRadius.dp)),
                         )
                         if (editing) {
                             Box(

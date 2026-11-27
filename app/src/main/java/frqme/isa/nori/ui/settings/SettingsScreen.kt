@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -28,10 +29,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
@@ -47,6 +51,8 @@ import frqme.isa.nori.R
 import frqme.isa.nori.belt.TiltDirection
 import frqme.isa.nori.settings.IconPackStyle
 import frqme.isa.nori.settings.LauncherSettings
+import frqme.isa.nori.ui.home.GlassSlider
+import kotlin.math.roundToInt
 
 /** Minimal Settings surface using the same glass language as the dock/editor. */
 @Composable
@@ -57,10 +63,26 @@ fun SettingsScreen(
     onBeltSideToggle: () -> Unit,
     onDockVisibleToggle: () -> Unit,
     onIconPackChange: (IconPackStyle) -> Unit,
+    onIconCornerRadiusChange: (Float) -> Unit,
+    dockPreview: @Composable () -> Unit,
     onOpenDockEditor: () -> Unit,
     onOpenWallpaperManager: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // While the corner slider is held, peel back the settings glass so the
+    // real dock behind it can be seen changing live.
+    var previewing by remember { mutableStateOf(false) }
+    val reveal by animateFloatAsState(
+        targetValue = if (previewing) 1f else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "icon-preview-reveal",
+    )
+    val dimAlpha by animateFloatAsState(
+        targetValue = if (previewing) 0f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "icon-preview-dim",
+    )
+
     Box(modifier.fillMaxSize()) {
         Box(
             Modifier
@@ -69,8 +91,8 @@ fun SettingsScreen(
                     state = hazeState,
                     style = HazeStyle(
                         backgroundColor = Color.Transparent,
-                        tint = HazeTint(Color(0xFF070B14).copy(alpha = 0.5f)),
-                        blurRadius = 24.dp,
+                        tint = HazeTint(Color(0xFF070B14).copy(alpha = if (previewing) 0f else 0.5f)),
+                        blurRadius = if (previewing) 0.dp else 24.dp,
                         noiseFactor = 0f,
                     ),
                 ),
@@ -78,6 +100,7 @@ fun SettingsScreen(
         Box(
             Modifier
                 .fillMaxSize()
+                .graphicsLayer { alpha = if (previewing) 0f else 1f }
                 .background(
                     Brush.verticalGradient(
                         listOf(
@@ -100,6 +123,21 @@ fun SettingsScreen(
                 ),
         )
 
+        // Live dock preview: shown only while the slider is held, so the
+        // corner change can be judged on real icons instead of a thumbnail.
+        if (previewing || reveal > 0f) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = reveal },
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                Box(Modifier.navigationBarsPadding().padding(bottom = 16.dp)) {
+                    dockPreview()
+                }
+            }
+        }
+
         LazyColumn(
             Modifier
                 .fillMaxSize()
@@ -111,6 +149,7 @@ fun SettingsScreen(
                 Row(
                     Modifier
                         .fillMaxWidth()
+                        .graphicsLayer { alpha = dimAlpha }
                         .padding(top = 18.dp, bottom = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -148,7 +187,7 @@ fun SettingsScreen(
             }
 
             item {
-                SettingsSection(title = "Appearance") {
+                SettingsSection(title = "Appearance", alpha = dimAlpha) {
                     SettingsToggleRow(
                         icon = R.drawable.ic_rail_flip,
                         title = "Belt side",
@@ -190,7 +229,36 @@ fun SettingsScreen(
             }
 
             item {
-                SettingsSection(title = "Dock") {
+                SettingsSection(title = "Icon corners") {
+                    Column(
+                        Modifier.padding(start = 42.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    ) {
+                        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                            Text(
+                                text = "Icon corner sharpness",
+                                color = Color.White.copy(alpha = 0.78f),
+                                fontSize = 13.sp,
+                            )
+                            Text(
+                                text = "${settings.iconCornerRadius.roundToInt()} dp",
+                                color = Color.White.copy(alpha = 0.55f),
+                                fontSize = 12.sp,
+                            )
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        GlassSlider(
+                            value = settings.iconCornerRadius,
+                            range = 0f..24f,
+                            steps = 24,
+                            onValueChange = onIconCornerRadiusChange,
+                            onInteractionChange = { previewing = it },
+                        )
+                    }
+                }
+            }
+
+            item {
+                SettingsSection(title = "Dock", alpha = dimAlpha) {
                     SettingsToggleRow(
                         icon = R.drawable.ic_rail_dock,
                         title = "Show dock",
@@ -209,7 +277,7 @@ fun SettingsScreen(
             }
 
             item {
-                SettingsSection(title = "About") {
+                SettingsSection(title = "About", alpha = dimAlpha) {
                     SettingsActionRow(
                         icon = R.drawable.ic_rail_info,
                         title = "Nori",
@@ -227,9 +295,10 @@ fun SettingsScreen(
 @Composable
 private fun SettingsSection(
     title: String,
+    alpha: Float = 1f,
     content: @Composable () -> Unit,
 ) {
-    Column {
+    Column(Modifier.graphicsLayer { this.alpha = alpha }) {
         Text(
             text = title,
             color = Color.White.copy(alpha = 0.52f),

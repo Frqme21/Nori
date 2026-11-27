@@ -464,16 +464,18 @@ private fun SettingSlider(
     }
 }
 
-/** Minimal glass slider: hairline track, bright fill, frosted thumb. */
+/** Minimal glass slider shared by the dock editor and Settings. */
 @Composable
-private fun GlassSlider(
+internal fun GlassSlider(
     value: Float,
     range: ClosedFloatingPointRange<Float>,
     steps: Int,
     onValueChange: (Float) -> Unit,
+    onInteractionChange: (Boolean) -> Unit = {},
 ) {
     val density = LocalDensity.current
     val onValueChangeState = rememberUpdatedState(onValueChange)
+    val onInteractionChangeState = rememberUpdatedState(onInteractionChange)
     val thumbDiameter = 18.dp
     val thumbPx = with(density) { thumbDiameter.toPx() }
     var trackWidthPx by remember { mutableFloatStateOf(0f) }
@@ -505,6 +507,7 @@ private fun GlassSlider(
                         val down = awaitPointerEvent()
                             .changes
                             .firstOrNull { it.pressed } ?: continue
+                        onInteractionChangeState.value(true)
                         applyX(down.position.x)
                         down.consume()
                         while (true) {
@@ -515,6 +518,7 @@ private fun GlassSlider(
                             change.consume()
                             if (!change.pressed) break
                         }
+                        onInteractionChangeState.value(false)
                     }
                 }
             },
