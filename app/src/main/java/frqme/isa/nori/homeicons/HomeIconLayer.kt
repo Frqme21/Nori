@@ -47,6 +47,10 @@ import frqme.isa.nori.R
 import kotlin.math.roundToInt
 import frqme.isa.nori.drawer.AppInfo
 import frqme.isa.nori.drawer.launchApp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
 import frqme.isa.nori.settings.IconPackStyle
 
 
@@ -103,6 +107,7 @@ fun HomeIconLayer(
     packPackage: String?,
     iconSizeDp: Float = 48f,
     enabled: Boolean,
+    hazeState: HazeState? = null,
     modifier: Modifier = Modifier,
     onBounds: (List<Rect>) -> Unit = {},
     onRemove: (String) -> Unit = {},
@@ -231,7 +236,17 @@ fun HomeIconLayer(
                             .align(if (isTopRow) Alignment.BottomCenter else Alignment.TopCenter)
                             .offset(y = if (isTopRow) 40.dp else (-40).dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF1A1D2B))
+                            .then(
+                                if (hazeState != null) Modifier.hazeEffect(
+                                    state = hazeState,
+                                    style = HazeStyle(
+                                        backgroundColor = Color.Transparent,
+                                        tint = HazeTint(Color(0xFF1A1D2B).copy(alpha = 0.45f)),
+                                        blurRadius = 16.dp,
+                                        noiseFactor = 0f,
+                                    ),
+                                ) else Modifier.background(Color(0xFF1A1D2B))
+                            )
                             .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
                             .padding(4.dp),
                     ) {

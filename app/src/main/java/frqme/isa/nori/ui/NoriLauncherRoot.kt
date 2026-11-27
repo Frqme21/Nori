@@ -621,6 +621,7 @@ fun NoriLauncherRoot(
                 packPackage = settings.iconPackPackage,
                 iconSizeDp = settings.homeIconSize,
                 enabled = settings.homeIconsEnabled,
+                hazeState = hazeState,
                 onBounds = { homeIconBounds.value = it },
                 onRemove = { id -> homeIconStore.save(homeIconStore.saved.filterNot { it.id == id }) },
                 onResize = { id, w, h ->
