@@ -1,6 +1,7 @@
 package frqme.isa.nori.ui
 
 import android.graphics.Rect
+import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -36,6 +37,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -92,8 +95,9 @@ import frqme.isa.nori.ui.widgets.clamped
 import frqme.isa.nori.ui.widgets.nextFreePosition
 import frqme.isa.nori.ui.widgets.rememberWidgetSettingsStore
 import frqme.isa.nori.wallpaper.PaletteExtractor
+import frqme.isa.nori.wallpaper.CustomWallpapers
+import frqme.isa.nori.wallpaper.fallbackWallpaperPreset
 import frqme.isa.nori.wallpaper.WallpaperCanvas
-import frqme.isa.nori.wallpaper.seedPresets
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
@@ -114,7 +118,8 @@ fun NoriLauncherRoot(
     val context = LocalContext.current
     val density = LocalDensity.current
 
-    val presets = remember { seedPresets() }
+    var customPresets by remember { mutableStateOf(CustomWallpapers.load(context)) }
+    val presets = customPresets
     val settingsStore = rememberLauncherSettingsStore()
     val settings = settingsStore.saved
     val visiblePresets = remember(presets, settings.hiddenWallpaperIds) {
@@ -126,14 +131,25 @@ fun NoriLauncherRoot(
     val dockStore = rememberDockSettingsStore()
     val hazeState = rememberHazeState()
 
+    val pickWallpaperLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        uri?.let {
+            CustomWallpapers.addFromUri(context, it)?.let { newPreset ->
+                customPresets = CustomWallpapers.load(context)
+                settingsStore.save(settingsStore.saved.copy(activeWallpaperId = newPreset.id, hiddenWallpaperIds = settingsStore.saved.hiddenWallpaperIds - newPreset.id))
+            }
+        }
+    }
+
     val activePreset = presets.firstOrNull { it.id == settings.activeWallpaperId }
-        ?: presets.first()
-    val activeIndex = presets.indexOfFirst { it.id == activePreset.id }
+        ?: presets.firstOrNull()
+        ?: fallbackWallpaperPreset()
+    val activeIndex = presets.indexOfFirst { it.id == settings.activeWallpaperId }.coerceAtLeast(0)
     val activeVisibleIndex = visiblePresets
-        .indexOfFirst { it.id == activePreset.id }
+        .indexOfFirst { it.id == (activePreset?.id ?: "") }
         .coerceAtLeast(0)
 
     fun setActiveWallpaper(index: Int) {
+        if (presets.isEmpty()) return
         val safe = index.coerceIn(0, presets.lastIndex)
         settingsStore.save(settingsStore.saved.copy(activeWallpaperId = presets[safe].id))
     }
@@ -394,18 +410,17 @@ fun NoriLauncherRoot(
                 }
                 .hazeSource(state = hazeState),
         ) {
-            WallpaperCanvas(
-                preset = activePreset,
-                // Cheap, bounded blur. Read inside the graphics layer so progress
-                // frames don't trigger full-tree recomposition.
-                blurRadius = {
-                    // The dock editor, drawer sheet and drawer search bar use
-                    // Haze effects; only the belt keeps a global wallpaper blur.
-                    activePreset.blurRadius + controller.progress.value * 6f
-                },
-                // No film-grain layer over the live wallpaper on the home surface.
-                grainIntensity = 0f,
-            )
+            if (activePreset != null) {
+                WallpaperCanvas(
+                    preset = activePreset,
+                    blurRadius = {
+                        activePreset.blurRadius + controller.progress.value * 6f
+                    },
+                    grainIntensity = 0f,
+                )
+            } else {
+                Box(Modifier.fillMaxSize().background(Color(0xFF0B1020)))
+            }
         }
 
         // Depth scrim keeps the editor islands legible over any wallpaper.
@@ -1019,10 +1034,11 @@ fun NoriLauncherRoot(
                     wallpaperManagerOpen = false
                     if (wallpaperReturnsToSettings) settingsOpen = true
                 },
-                onSelect = { id -> setActiveWallpaper(id) },
+                onSelect = { id, _tapOffset -> setActiveWallpaper(id) },
                 onToggleHidden = { id ->
                     setWallpaperHidden(id, id !in settingsStore.saved.hiddenWallpaperIds)
                 },
+                onAddWallpaper = { pickWallpaperLauncher.launch("image/*") },
                 modifier = Modifier.fillMaxSize(),
             )
         }

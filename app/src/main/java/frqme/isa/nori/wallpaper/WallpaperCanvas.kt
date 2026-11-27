@@ -98,9 +98,12 @@ private fun StillImageWallpaper(
     val context = LocalContext.current
     val bitmap = remember(uri, context) {
         runCatching {
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream)
+            val stream = if (uri.scheme == "file") {
+                uri.path?.let { java.io.FileInputStream(it) }
+            } else {
+                context.contentResolver.openInputStream(uri)
             }
+            stream?.use { input -> BitmapFactory.decodeStream(input) }
         }.getOrNull()?.asImageBitmap()
     }
 

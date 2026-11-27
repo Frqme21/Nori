@@ -36,9 +36,12 @@ fun WallpaperPreview(
             val context = LocalContext.current
             val bitmap = remember(source.uri, context) {
                 runCatching {
-                    context.contentResolver.openInputStream(source.uri)?.use {
-                        BitmapFactory.decodeStream(it)
+                    val stream = if (source.uri.scheme == "file") {
+                        source.uri.path?.let { java.io.FileInputStream(it) }
+                    } else {
+                        context.contentResolver.openInputStream(source.uri)
                     }
+                    stream?.use { input -> BitmapFactory.decodeStream(input) }
                 }.getOrNull()?.asImageBitmap()
             }
             if (bitmap != null) {

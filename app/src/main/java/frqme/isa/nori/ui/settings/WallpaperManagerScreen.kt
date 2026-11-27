@@ -18,18 +18,26 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,8 +58,9 @@ fun WallpaperManagerScreen(
     hiddenIds: Set<String>,
     hazeState: HazeState,
     onBack: () -> Unit,
-    onSelect: (String) -> Unit,
+    onSelect: (String, Offset) -> Unit,
     onToggleHidden: (String) -> Unit,
+    onAddWallpaper: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(modifier.fillMaxSize()) {
@@ -130,11 +139,30 @@ fun WallpaperManagerScreen(
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "Visible wallpapers appear in the belt",
+                            text = "Tap + to add from files",
                             color = Color.White.copy(alpha = 0.48f),
                             fontSize = 12.sp,
                         )
                     }
+                }
+            }
+            item {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Color.White.copy(alpha = 0.08f))
+                        .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
+                        .clickable(onClick = onAddWallpaper)
+                        .padding(vertical = 18.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "+ Add wallpaper",
+                        color = Color.White.copy(alpha = 0.9f),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
                 }
             }
 
@@ -143,7 +171,7 @@ fun WallpaperManagerScreen(
                     preset = preset,
                     active = preset.id == activeId,
                     hidden = preset.id in hiddenIds,
-                    onSelect = { onSelect(preset.id) },
+                    onSelect = { offset -> onSelect(preset.id, offset) },
                     onToggleHidden = { onToggleHidden(preset.id) },
                 )
             }
@@ -158,10 +186,11 @@ private fun WallpaperCard(
     preset: WallpaperPreset,
     active: Boolean,
     hidden: Boolean,
-    onSelect: () -> Unit,
+    onSelect: (Offset) -> Unit,
     onToggleHidden: () -> Unit,
 ) {
     val shape = RoundedCornerShape(24.dp)
+    var cardPos by remember { mutableStateOf(Offset.Zero) }
     Column(
         Modifier
             .fillMaxWidth()
@@ -175,6 +204,7 @@ private fun WallpaperCard(
                 ),
             )
             .border(0.75.dp, Color.White.copy(alpha = if (active) 0.32f else 0.14f), shape)
+            .onGloballyPositioned { cardPos = it.positionInRoot() }
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -217,7 +247,7 @@ private fun WallpaperCard(
                 label = if (active) "Active" else "Use",
                 filled = !active,
                 modifier = Modifier.weight(1f),
-                onClick = onSelect,
+                onClick = { onSelect(cardPos + Offset(80f, 80f)) },
             )
             ManagerPill(
                 label = if (hidden) "Show" else "Hide",
