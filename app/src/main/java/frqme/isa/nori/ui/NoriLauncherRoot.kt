@@ -635,6 +635,17 @@ fun NoriLauncherRoot(
                         homeIconStore.save(current.map { if (it.id == id) resized else it })
                     }
                 },
+                onMove = { id, newCol, newRow ->
+                    val current = homeIconStore.saved
+                    val target = current.firstOrNull { it.id == id } ?: return@HomeIconLayer
+                    val moved = target.copy(column = newCol, row = newRow).clamped()
+                    val blocked = widgetStore.saved.flatMap { w2 ->
+                        (0 until w2.width).flatMap { dx -> (0 until w2.height).map { dy -> (w2.column + dx) to (w2.row + dy) } }
+                    }.toSet()
+                    if (fits(moved, current.filter { it.id != id }, blocked)) {
+                        homeIconStore.save(current.map { if (it.id == id) moved else it })
+                    }
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()

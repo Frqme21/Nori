@@ -112,6 +112,7 @@ fun HomeIconLayer(
     onBounds: (List<Rect>) -> Unit = {},
     onRemove: (String) -> Unit = {},
     onResize: (String, Int, Int) -> Unit = { _, _, _ -> },
+    onMove: (String, Int, Int) -> Unit = { _, _, _ -> },
 ) {
     if (!enabled) return
     val context = LocalContext.current
@@ -123,6 +124,7 @@ fun HomeIconLayer(
     }
 
     var resizingId by remember { mutableStateOf<String?>(null) }
+    var movingId by remember { mutableStateOf<String?>(null) }
     val density = LocalDensity.current
     BoxWithConstraints(
         modifier
@@ -153,6 +155,31 @@ fun HomeIconLayer(
                             pos.y.toInt(),
                             (pos.x + s.width).toInt(),
                             (pos.y + s.height).toInt(),
+                        )
+                    }
+                    .pointerInput(item.id, movingId) {
+                        if (movingId != item.id) return@pointerInput
+                        var startCol = item.column
+                        var startRow = item.row
+                        var totalX = 0f
+                        var totalY = 0f
+                        detectDragGestures(
+                            onDragStart = {
+                                startCol = item.column
+                                startRow = item.row
+                                totalX = 0f
+                                totalY = 0f
+                            },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                totalX += amount.x
+                                totalY += amount.y
+                                val newCol = (startCol + (totalX / cellPxW).roundToInt()).coerceIn(0, HOME_ICON_COLUMNS - item.width)
+                                val newRow = (startRow + (totalY / cellPxH).roundToInt()).coerceIn(0, HOME_ICON_ROWS - item.height)
+                                onMove(item.id, newCol, newRow)
+                            },
+                            onDragEnd = { movingId = null },
+                            onDragCancel = { movingId = null },
                         )
                     },
                 contentAlignment = Alignment.Center,
@@ -258,6 +285,14 @@ fun HomeIconLayer(
                                 }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
                         ) { Text("Remove from Home", color = Color.White, fontSize = 11.sp) }
+                        Box(
+                            Modifier
+                                .clickable {
+                                    showMenu = false
+                                    movingId = item.id
+                                }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                        ) { Text("Move", color = Color.White, fontSize = 11.sp) }
                         Box(
                             Modifier
                                 .clickable {
