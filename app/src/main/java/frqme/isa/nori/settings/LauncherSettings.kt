@@ -22,6 +22,8 @@ data class LauncherSettings(
     val beltSide: TiltDirection = TiltDirection.RIGHT,
     val dockVisible: Boolean = true,
     val iconPack: IconPackStyle = IconPackStyle.SYSTEM,
+    /** Package name of a selected third-party icon pack, if any. */
+    val iconPackPackage: String? = null,
     /** Rounded-corner radius of app icons, in dp. Lower values look sharper. */
     val iconCornerRadius: Float = 14f,
     val activeWallpaperId: String = "wall-1",
@@ -46,6 +48,7 @@ class LauncherSettingsStore(context: Context) {
             beltSide = side,
             dockVisible = prefs.getBoolean("dockVisible", true),
             iconPack = iconPack,
+            iconPackPackage = prefs.getString("iconPackPackage", null)?.takeIf { it.isNotBlank() },
             iconCornerRadius = prefs.getFloat("iconCornerRadius", 14f).coerceIn(0f, 24f),
             activeWallpaperId = prefs.getString("activeWallpaperId", "wall-1") ?: "wall-1",
             hiddenWallpaperIds = prefs.getString("hiddenWallpaperIds", null)
@@ -61,6 +64,7 @@ class LauncherSettingsStore(context: Context) {
             .putString("beltSide", settings.beltSide.name)
             .putBoolean("dockVisible", settings.dockVisible)
             .putString("iconPack", settings.iconPack.name)
+            .putString("iconPackPackage", settings.iconPackPackage)
             .putFloat("iconCornerRadius", settings.iconCornerRadius.coerceIn(0f, 24f))
             .putString("activeWallpaperId", settings.activeWallpaperId)
             .putString("hiddenWallpaperIds", settings.hiddenWallpaperIds.joinToString(","))

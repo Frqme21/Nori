@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.ColorUtils
+import frqme.isa.nori.iconpack.IconPackLoader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -32,6 +33,7 @@ fun rememberInstalledApps(
     iconPx: Int,
     themedColor: Int = Color.WHITE,
     iconCornerRadiusPx: Float = 0f,
+    iconPackPackage: String? = null,
 ): List<AppInfo> {
     val context = LocalContext.current
     val px = iconPx.coerceAtLeast(1)
@@ -39,8 +41,9 @@ fun rememberInstalledApps(
     // resets to its initial empty value on every key change, which would
     // briefly blank the dock and drawer when the wallpaper changes.
     val apps = remember { mutableStateOf(emptyList<AppInfo>()) }
-    LaunchedEffect(context, px, themedColor, iconCornerRadiusPx) {
+    LaunchedEffect(context, px, themedColor, iconCornerRadiusPx, iconPackPackage) {
         apps.value = withContext(Dispatchers.IO) {
+            val loader = iconPackPackage?.let { runCatching { IconPackLoader(context, it) }.getOrNull() }
             val pm = context.packageManager
             val launcher = Intent(Intent.ACTION_MAIN, null)
                 .addCategory(Intent.CATEGORY_LAUNCHER)
@@ -53,12 +56,16 @@ fun rememberInstalledApps(
                     runCatching {
                         val label = resolveInfo.loadLabel(pm).toString()
                         val drawable = resolveInfo.loadIcon(pm)
+                        val packageName = resolveInfo.activityInfo.packageName
+                        val className = resolveInfo.activityInfo.name
+                        val drawableName = loader?.drawableNameFor(packageName, className)
                         label to AppInfo(
                             label = label,
-                            packageName = resolveInfo.activityInfo.packageName,
-                            className = resolveInfo.activityInfo.name,
+                            packageName = packageName,
+                            className = className,
                             icon = rasterize(drawable, px),
                             themedIcon = themedIcon(drawable, px, themedColor, iconCornerRadiusPx),
+                            packIcon = drawableName?.let { loader.icon(it, px) },
                         )
                     }.getOrNull()
                 }
@@ -69,7 +76,7 @@ fun rememberInstalledApps(
     return apps.value
 }
 
-private fun rasterize(
+internal fun rasterize(
     drawable: Drawable,
     px: Int,
 ): ImageBitmap {

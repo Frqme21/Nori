@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.graphics.ImageBitmap
+import frqme.isa.nori.settings.IconPackStyle
 import java.util.Locale
 
 data class AppInfo(
@@ -14,8 +15,16 @@ data class AppInfo(
     val icon: ImageBitmap,
     /** Wallpaper-tinted icon built from the app's monochrome layer, if it has one. */
     val themedIcon: ImageBitmap? = null,
+    /** Icon supplied by the selected third-party icon pack, if it has one. */
+    val packIcon: ImageBitmap? = null,
 ) {
     val searchKey: String = "$label $packageName".lowercase(Locale.getDefault())
+
+    fun displayIcon(pack: IconPackStyle, packPackage: String?): ImageBitmap = when {
+        packPackage != null -> packIcon ?: icon
+        pack == IconPackStyle.THEMED -> themedIcon ?: icon
+        else -> icon
+    }
 }
 
 fun launchApp(context: Context, app: AppInfo) {

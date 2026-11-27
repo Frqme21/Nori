@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -49,6 +51,7 @@ import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import frqme.isa.nori.R
 import frqme.isa.nori.belt.TiltDirection
+import frqme.isa.nori.iconpack.IconPackInfo
 import frqme.isa.nori.settings.IconPackStyle
 import frqme.isa.nori.settings.LauncherSettings
 import frqme.isa.nori.ui.home.GlassSlider
@@ -62,7 +65,9 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onBeltSideToggle: () -> Unit,
     onDockVisibleToggle: () -> Unit,
+    iconPacks: List<IconPackInfo>,
     onIconPackChange: (IconPackStyle) -> Unit,
+    onIconPackPackageChange: (String?) -> Unit,
     onIconCornerRadiusChange: (Float) -> Unit,
     dockPreview: @Composable () -> Unit,
     onOpenDockEditor: () -> Unit,
@@ -206,12 +211,16 @@ fun SettingsScreen(
                         subtitle = "Choose and manage selector wallpapers",
                         onClick = onOpenWallpaperManager,
                     )
-                    SettingsDivider()
+                }
+            }
+
+            item {
+                SettingsSection(title = "Icon packs", alpha = dimAlpha) {
                     Text(
-                        text = "Icon pack",
-                        color = Color.White.copy(alpha = 0.72f),
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(start = 42.dp, top = 4.dp, bottom = 8.dp),
+                        text = "Built in",
+                        color = Color.White.copy(alpha = 0.62f),
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(start = 42.dp, top = 4.dp, bottom = 6.dp),
                     )
                     Row(
                         Modifier.padding(start = 42.dp),
@@ -220,9 +229,41 @@ fun SettingsScreen(
                         IconPackStyle.entries.forEach { pack ->
                             GlassChip(
                                 label = pack.label,
-                                active = settings.iconPack == pack,
+                                active = settings.iconPackPackage == null && settings.iconPack == pack,
                                 onClick = { onIconPackChange(pack) },
                             )
+                        }
+                    }
+                    SettingsDivider()
+                    Text(
+                        text = "Installed packs",
+                        color = Color.White.copy(alpha = 0.62f),
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(start = 42.dp, top = 6.dp, bottom = 6.dp),
+                    )
+                    if (iconPacks.isEmpty()) {
+                        Text(
+                            text = "No icon packs found on this device",
+                            color = Color.White.copy(alpha = 0.4f),
+                            fontSize = 11.sp,
+                            modifier = Modifier.padding(start = 42.dp, bottom = 6.dp),
+                        )
+                    } else {
+                        LazyRow(
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(
+                                start = 42.dp,
+                                end = 14.dp,
+                                bottom = 6.dp,
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(iconPacks, key = { it.packageName }) { pack ->
+                                GlassChip(
+                                    label = pack.label,
+                                    active = settings.iconPackPackage == pack.packageName,
+                                    onClick = { onIconPackPackageChange(pack.packageName) },
+                                )
+                            }
                         }
                     }
                 }

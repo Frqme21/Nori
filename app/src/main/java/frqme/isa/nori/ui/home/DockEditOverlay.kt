@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
 import frqme.isa.nori.drawer.AppInfo
 import frqme.isa.nori.drawer.FuzzySearch
+import frqme.isa.nori.settings.IconPackStyle
 import frqme.isa.nori.wallpaper.WallpaperPreset
 import frqme.isa.nori.wallpaper.WallpaperSource
 import kotlin.math.roundToInt
@@ -69,6 +70,9 @@ fun DockEditOverlay(
     onCancel: () -> Unit,
     onWallpaperPreview: (Int) -> Unit,
     editProgress: () -> Float,
+    iconPack: IconPackStyle = IconPackStyle.SYSTEM,
+    iconRadius: Float = 14f,
+    packPackage: String? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -154,6 +158,9 @@ fun DockEditOverlay(
                 hazeState = hazeState,
                 blurRadius = draft.blur,
                 editing = true,
+                iconPack = iconPack,
+                iconRadius = iconRadius,
+                packPackage = packPackage,
                 onAppClick = { index, _ -> removeAt(index) },
                 onEmptyClick = { tab = 0 },
                 onReorder = { from, to -> move(from, to) },
@@ -270,6 +277,9 @@ fun DockEditOverlay(
                                     AppPickerTile(
                                         app = app,
                                         selected = inDock.contains(app.packageName),
+                                        iconPack = iconPack,
+                                        iconRadius = iconRadius,
+                                        packPackage = packPackage,
                                         modifier = Modifier.weight(1f),
                                         onClick = { addApp(app) },
                                     )
@@ -320,6 +330,9 @@ private fun TabButton(
 private fun AppPickerTile(
     app: AppInfo,
     selected: Boolean,
+    iconPack: IconPackStyle,
+    iconRadius: Float,
+    packPackage: String?,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -329,10 +342,11 @@ private fun AppPickerTile(
     ) {
         Box(contentAlignment = Alignment.Center) {
             Image(
-                bitmap = app.icon,
+                bitmap = app.displayIcon(iconPack, packPackage),
                 contentDescription = app.label,
                 modifier = Modifier
                     .size(40.dp)
+                    .clip(RoundedCornerShape(iconRadius.dp))
                     .graphicsLayer { alpha = if (selected) 0.45f else 1f },
             )
             if (selected) {

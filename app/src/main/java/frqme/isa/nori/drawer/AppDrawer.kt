@@ -67,6 +67,7 @@ fun AppDrawer(
     accent: Color,
     iconPack: IconPackStyle = IconPackStyle.SYSTEM,
     iconRadius: Float = 14f,
+    packPackage: String? = null,
     hazeState: HazeState,
     controller: DrawerController,
     onDismiss: () -> Unit,
@@ -317,6 +318,7 @@ fun AppDrawer(
                                     enabled = ready,
                                     iconPack = iconPack,
                                     iconRadius = iconRadius,
+                                    packPackage = packPackage,
                                     modifier = Modifier.weight(1f),
                                     onClick = { launchApp(context, app) },
                                 )
@@ -358,6 +360,7 @@ private fun AppTile(
     enabled: Boolean,
     iconPack: IconPackStyle,
     iconRadius: Float,
+    packPackage: String?,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -366,11 +369,7 @@ private fun AppTile(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Image(
-            bitmap = if (iconPack == IconPackStyle.THEMED) {
-                app.themedIcon ?: app.icon
-            } else {
-                app.icon
-            },
+            bitmap = app.displayIcon(iconPack, packPackage),
             contentDescription = null,
             modifier = Modifier
                 .size(52.dp)

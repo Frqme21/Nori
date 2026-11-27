@@ -51,6 +51,7 @@ import frqme.isa.nori.drawer.AppDrawer
 import frqme.isa.nori.drawer.DrawerPhase
 import frqme.isa.nori.drawer.rememberDrawerController
 import frqme.isa.nori.drawer.rememberInstalledApps
+import frqme.isa.nori.iconpack.rememberInstalledIconPacks
 import frqme.isa.nori.settings.rememberLauncherSettingsStore
 import frqme.isa.nori.ui.home.DockEditOverlay
 import frqme.isa.nori.ui.home.HomeDock
@@ -210,7 +211,13 @@ fun NoriLauncherRoot(
     // every frame and would otherwise restart the whole reload mid-transition.
     val drawerIconPx = with(density) { 52.dp.toPx().toInt().coerceAtLeast(1) }
     val iconCornerRadiusPx = with(density) { settings.iconCornerRadius.dp.toPx() }
-    val apps = rememberInstalledApps(drawerIconPx, accentTarget.toArgb(), iconCornerRadiusPx)
+    val iconPacks = rememberInstalledIconPacks()
+    val apps = rememberInstalledApps(
+        iconPx = drawerIconPx,
+        themedColor = accentTarget.toArgb(),
+        iconCornerRadiusPx = iconCornerRadiusPx,
+        iconPackPackage = settings.iconPackPackage,
+    )
 
     val beltBackActive = remember { mutableStateOf(false) }
     val drawerBackActive = remember { mutableStateOf(false) }
@@ -503,6 +510,7 @@ fun NoriLauncherRoot(
                     hazeState = hazeState,
                     iconPack = settings.iconPack,
                     iconRadius = settings.iconCornerRadius,
+                    packPackage = settings.iconPackPackage,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
@@ -561,6 +569,7 @@ fun NoriLauncherRoot(
                 accent = accent,
                 iconPack = settings.iconPack,
                 iconRadius = settings.iconCornerRadius,
+                packPackage = settings.iconPackPackage,
                 hazeState = hazeState,
                 controller = drawerController,
                 onDismiss = { drawerController.close() },
@@ -585,6 +594,9 @@ fun NoriLauncherRoot(
                     setActiveWallpaper(index.coerceIn(0, presets.lastIndex))
                 },
                 editProgress = { editProgress },
+                iconPack = settings.iconPack,
+                iconRadius = settings.iconCornerRadius,
+                packPackage = settings.iconPackPackage,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -611,8 +623,16 @@ fun NoriLauncherRoot(
                 onDockVisibleToggle = {
                     settingsStore.save(settingsStore.saved.copy(dockVisible = !settings.dockVisible))
                 },
+                iconPacks = iconPacks,
                 onIconPackChange = { pack ->
-                    settingsStore.save(settingsStore.saved.copy(iconPack = pack))
+                    settingsStore.save(
+                        settingsStore.saved.copy(iconPack = pack, iconPackPackage = null),
+                    )
+                },
+                onIconPackPackageChange = { packageName ->
+                    settingsStore.save(
+                        settingsStore.saved.copy(iconPackPackage = packageName),
+                    )
                 },
                 onIconCornerRadiusChange = { radius ->
                     settingsStore.save(settingsStore.saved.copy(iconCornerRadius = radius))
@@ -625,6 +645,7 @@ fun NoriLauncherRoot(
                         hazeState = hazeState,
                         iconPack = settings.iconPack,
                         iconRadius = settings.iconCornerRadius,
+                        packPackage = settings.iconPackPackage,
                     )
                 },
                 onOpenDockEditor = {

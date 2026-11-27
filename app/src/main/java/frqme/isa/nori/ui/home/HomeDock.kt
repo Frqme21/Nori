@@ -43,10 +43,6 @@ import frqme.isa.nori.settings.IconPackStyle
 import frqme.isa.nori.wallpaper.WallpaperPreset
 import kotlin.math.roundToInt
 
-/** Resolves saved package names against the already-loaded launcher app list. */
-private fun iconFor(app: AppInfo, pack: IconPackStyle) =
-    if (pack == IconPackStyle.THEMED) app.themedIcon ?: app.icon else app.icon
-
 fun dockEntries(apps: List<AppInfo>, settings: DockSettings): List<AppInfo?> {
     val byPackage = apps.associateBy { it.packageName }
     val filled = settings.packages.mapNotNull { byPackage[it] }.take(settings.slotCount)
@@ -62,6 +58,7 @@ fun HomeDock(
     hazeState: HazeState,
     iconPack: IconPackStyle = IconPackStyle.SYSTEM,
     iconRadius: Float = 14f,
+    packPackage: String? = null,
     modifier: Modifier = Modifier,
     onBounds: (Rect) -> Unit = {},
     onEditRequest: () -> Unit = {},
@@ -76,6 +73,7 @@ fun HomeDock(
         editing = false,
         iconPack = iconPack,
         iconRadius = iconRadius,
+        packPackage = packPackage,
         modifier = modifier,
         onBounds = onBounds,
         onAppClick = { _, app -> launchApp(context, app) },
@@ -97,6 +95,7 @@ fun GlassDockPill(
     blurRadius: Float = 0f,
     iconPack: IconPackStyle = IconPackStyle.SYSTEM,
     iconRadius: Float = 14f,
+    packPackage: String? = null,
     modifier: Modifier = Modifier,
     onBounds: (Rect) -> Unit = {},
     onAppClick: (Int, AppInfo) -> Unit = { _, _ -> },
@@ -207,7 +206,7 @@ fun GlassDockPill(
                         contentAlignment = Alignment.Center,
                     ) {
                         Image(
-                            bitmap = iconFor(app, iconPack),
+                            bitmap = app.displayIcon(iconPack, packPackage),
                             contentDescription = app.label,
                             modifier = Modifier
                                 .size(44.dp)
