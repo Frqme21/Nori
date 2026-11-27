@@ -1,5 +1,7 @@
 package frqme.isa.nori.ui
 
+import androidx.core.view.WindowCompat
+import android.app.Activity
 import android.graphics.Rect
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -46,6 +48,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +61,7 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -326,6 +330,17 @@ fun NoriLauncherRoot(
         value = withContext(Dispatchers.Default) {
             PaletteExtractor.forPreset(context, activePreset)
         }
+    }
+    val topLuminance by produceState<Float?>(initialValue = null, key1 = context, key2 = activePreset) {
+        value = withContext(Dispatchers.Default) {
+            PaletteExtractor.topRegionLuminance(context, activePreset)
+        }
+    }
+    val topIsDark = (topLuminance ?: 0.5f) < 0.45f
+    val view = LocalView.current
+    SideEffect {
+        val window = (view.context as? Activity)?.window ?: return@SideEffect
+        WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !topIsDark
     }
     val accentTarget = palette.firstOrNull()?.let { Color(it) } ?: Color.White
     val accent by animateColorAsState(

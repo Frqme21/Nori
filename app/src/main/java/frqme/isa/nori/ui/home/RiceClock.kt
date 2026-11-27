@@ -34,6 +34,7 @@ import java.time.LocalTime
 fun RiceClock(
     palette: List<Int>,
     modifier: Modifier = Modifier,
+    forceWhite: Boolean = false,
 ) {
     var now by remember { mutableStateOf(LocalTime.now()) }
     val today = LocalDate.now()
@@ -47,7 +48,9 @@ fun RiceClock(
     val averageTone = remember(palette) {
         if (palette.isEmpty()) 50.0 else palette.map { Hct.fromInt(it).tone }.average()
     }
-    val targetTextColor = if (averageTone > 55.0) {
+    val targetTextColor = if (forceWhite) {
+        Color(0xFFFFFFFF)
+    } else if (averageTone > 55.0) {
         Color(0xFF0B0F14)
     } else {
         Color(0xFFF8FAFC)
