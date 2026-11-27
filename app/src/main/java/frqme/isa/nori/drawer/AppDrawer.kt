@@ -61,9 +61,7 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun AppDrawer(
-    progress: Float,
     accent: Color,
-    palette: List<Int>,
     controller: DrawerController,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -85,6 +83,7 @@ fun AppDrawer(
     }
 
     val filtered = remember(apps, query) { FuzzySearch.rank(apps, query) }
+    val rows = remember(filtered) { filtered.chunked(5) }
 
     // The input box never moves. Only the visual layer below is translated,
     // so pointer coordinates stay stable while the sheet is scrubbing.
@@ -149,15 +148,13 @@ fun AppDrawer(
                         }
                     }
                 }
-            }
-            // Deepen the blurred wallpaper without a milky grey wash.
-            .background(Color(0x33000000)),
+            },
     ) {
         Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val p = progress.coerceIn(0f, 1f)
+                    val p = controller.progress.value.coerceIn(0f, 1f)
                     translationY = (1f - p) * size.height
                     alpha = p
                 },
@@ -241,7 +238,7 @@ fun AppDrawer(
                 contentPadding = PaddingValues(bottom = 28.dp),
             ) {
                 items(
-                    items = filtered.chunked(5),
+                    items = rows,
                     key = { row -> row.firstOrNull()?.packageName ?: "empty" },
                 ) { row ->
                     Row(

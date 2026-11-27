@@ -116,15 +116,18 @@ fun NoriLauncherRoot(
         }
     }
 
-    val progress = controller.progress.value
-    val drawerProgress = drawerController.progress.value
     val screenHeightPx = context.resources.displayMetrics.heightPixels.toFloat()
 
     Box(modifier.fillMaxSize()) {
         WallpaperCanvas(
             preset = activePreset,
-            // The belt and drawer both pull focus by frosting the wallpaper.
-            blurRadius = activePreset.blurRadius + progress * 18f + drawerProgress * 44f,
+            // Cheap, bounded blur. Read inside the graphics layer so progress
+            // frames don't trigger full-tree recomposition.
+            blurRadius = {
+                activePreset.blurRadius +
+                    controller.progress.value * 6f +
+                    drawerController.progress.value * 20f
+            },
             // No film-grain layer over the live wallpaper on the home surface.
             grainIntensity = 0f,
         )
@@ -141,7 +144,8 @@ fun NoriLauncherRoot(
                     rotationZ = tilt.homeRotationZ * t
                     rotationY = tilt.homeRotationY * t
                     cameraDistance = 16f * density.density
-                    alpha = (1f - 0.38f * t) * (1f - drawerProgress * 0.55f)
+                    // No drawer dim: the frosted sheet supplies its own tint.
+                    alpha = 1f - 0.38f * t
                 },
         ) {
             RiceClock(
@@ -165,20 +169,20 @@ fun NoriLauncherRoot(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "Tap for apps · long press for wallpapers",
+                    text = "All apps",
                     color = Color.White.copy(alpha = 0.66f),
                     fontSize = 11.sp,
                 )
             }
 
             // Silhouette frost over icons/widgets while the belt is open.
-            if (progress > 0f) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Color.White.copy(alpha = 0.05f * progress)),
-                )
-            }
+            // Alpha is read in the layer so no composable enters/leaves per frame.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = controller.progress.value * 0.05f }
+                    .background(Color.White),
+            )
         }
 
         // One full-screen surface: long-press opens the belt, vertical drag
@@ -327,9 +331,7 @@ fun NoriLauncherRoot(
         // is removed, so it cannot keep eating swipes or long-presses.
         if (drawerController.phase != DrawerPhase.CLOSED) {
             AppDrawer(
-                progress = drawerProgress,
                 accent = accent,
-                palette = palette,
                 controller = drawerController,
                 onDismiss = { drawerController.close() },
                 modifier = Modifier.fillMaxSize(),

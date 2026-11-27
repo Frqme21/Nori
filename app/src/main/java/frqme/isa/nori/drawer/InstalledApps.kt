@@ -2,37 +2,43 @@ package frqme.isa.nori.drawer
 
 import android.content.Intent
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.Locale
 
-/** Loads launcher activities once per composition with the package manager. */
+/**
+ * Loads launcher activities off the main thread. Package manager label/icon
+ * lookups for every installed app are the main source of drawer jank, so they
+ * happen once in the background and only for unique packages.
+ */
 @Composable
 fun rememberInstalledApps(): List<AppInfo> {
     val context = LocalContext.current
-    var apps by remember { mutableStateOf(emptyList<AppInfo>()) }
+    return produceState(initialValue = emptyList<AppInfo>(), key1 = context) {
+        value = withContext(Dispatchers.IO) {
+            val pm = context.packageManager
+            val launcher = Intent(Intent.ACTION_MAIN, null)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
 
-    DisposableEffect(context) {
-        val pm = context.packageManager
-        val launcher = Intent(Intent.ACTION_MAIN, null).addCategory(Intent.CATEGORY_LAUNCHER)
-        apps = pm.queryIntentActivities(launcher, 0)
-            .mapNotNull { resolveInfo ->
-                runCatching {
-                    AppInfo(
-                        label = resolveInfo.loadLabel(pm).toString(),
-                        packageName = resolveInfo.activityInfo.packageName,
-                        className = resolveInfo.activityInfo.name,
-                        icon = resolveInfo.loadIcon(pm),
-                    )
-                }.getOrNull()
-            }
-            .distinctBy { it.packageName }
-            .sortedBy { it.label.lowercase() }
-        onDispose { }
-    }
-
-    return apps
+            pm.queryIntentActivities(launcher, 0)
+                .groupBy { it.activityInfo.packageName }
+                .values
+                .mapNotNull { it.firstOrNull() }
+                .mapNotNull { resolveInfo ->
+                    runCatching {
+                        val label = resolveInfo.loadLabel(pm).toString()
+                        label to AppInfo(
+                            label = label,
+                            packageName = resolveInfo.activityInfo.packageName,
+                            className = resolveInfo.activityInfo.name,
+                            icon = resolveInfo.loadIcon(pm),
+                        )
+                    }.getOrNull()
+                }
+                .sortedBy { it.first.lowercase(Locale.getDefault()) }
+                .map { it.second }
+        }
+    }.value
 }

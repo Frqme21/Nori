@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import kotlin.math.max
 
 /**
  * Nori's internal root wallpaper renderer.
@@ -32,17 +33,20 @@ import androidx.compose.ui.unit.dp
 fun WallpaperCanvas(
     preset: WallpaperPreset,
     modifier: Modifier = Modifier,
-    blurRadius: Float = preset.blurRadius,
+    blurRadius: () -> Float = { preset.blurRadius },
     grainIntensity: Float = preset.grainIntensity,
 ) {
     val density = LocalDensity.current
-    val blurPx = with(density) { blurRadius.dp.toPx() }
 
     Box(modifier) {
         Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
+                    // Read progress here instead of in composition, so an
+                    // animating blur never re-composes the whole launcher.
+                    val radius = max(0f, blurRadius())
+                    val blurPx = with(density) { radius.dp.toPx() }
                     renderEffect = if (blurPx >= 1f) {
                         BlurEffect(radiusX = blurPx, radiusY = blurPx, edgeTreatment = TileMode.Clamp)
                     } else {
