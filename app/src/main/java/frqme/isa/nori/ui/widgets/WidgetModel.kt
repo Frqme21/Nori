@@ -1,0 +1,219 @@
+package frqme.isa.nori.ui.widgets
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import org.json.JSONArray
+import org.json.JSONObject
+import java.util.UUID
+
+/** Home-screen grid. Widgets occupy whole cells and snap when moved. */
+const val WIDGET_COLUMNS = 4
+const val WIDGET_ROWS = 4
+const val MAX_WIDGET_HEIGHT = 3
+
+enum class VisualizerStyle(val label: String) {
+    BOTTOM_BARS("Bottom bars"),
+    MIRROR_CENTER("Mirror center"),
+}
+
+enum class WidgetType(
+    val title: String,
+    val description: String,
+    val defaultWidth: Int,
+    val defaultHeight: Int,
+    val minWidth: Int,
+    val minHeight: Int,
+) {
+    CLOCK("Clock", "Paper, Material 3 or glass", 2, 1, 2, 1),
+    MEDIA("Media", "Now playing controls", 2, 2, 2, 2),
+    SHORTCUTS("Shortcuts", "Four pinned apps", 2, 1, 2, 1),
+}
+
+enum class WidgetShape(val label: String) {
+    SOFT("Soft"),
+    SQUARE("Square"),
+    PILL("Pill"),
+}
+
+enum class ClockTheme(val label: String) {
+    PAPER("Paper"),
+    MATERIAL("Material 3"),
+    GLASS("Glass"),
+}
+
+data class WidgetItem(
+    val id: String = UUID.randomUUID().toString(),
+    val type: WidgetType,
+    val column: Int,
+    val row: Int,
+    val width: Int,
+    val height: Int,
+    val shape: WidgetShape = WidgetShape.SOFT,
+    /** Corner softness in dp, used by Soft and Square shapes. */
+    val cornerRadius: Float = 20f,
+    val clockTheme: ClockTheme = ClockTheme.PAPER,
+    /** Scales only the clock typography, never the widget frame. */
+    val clockScale: Float = 1f,
+    /** Haze-blurs a compact plate around the clock face, not the widget frame. */
+    val clockGlass: Boolean = false,
+    val clockBlur: Float = 16f,
+    val showTime: Boolean = true,
+    val showDate: Boolean = true,
+    val showSeconds: Boolean = false,
+    val showArtwork: Boolean = true,
+    val showMediaInfo: Boolean = true,
+    val showMediaControls: Boolean = true,
+    val showShortcutLabels: Boolean = false,
+    /** Explicit shortcut apps. Empty falls back to the dock apps. */
+    val shortcutPackages: List<String> = emptyList(),
+)
+
+fun WidgetItem.clamped(): WidgetItem {
+    val w = width.coerceIn(type.minWidth, WIDGET_COLUMNS)
+    val h = height.coerceIn(type.minHeight, MAX_WIDGET_HEIGHT)
+    return copy(
+        width = w,
+        height = h,
+        column = column.coerceIn(0, WIDGET_COLUMNS - w),
+        row = row.coerceIn(0, WIDGET_ROWS - h),
+        cornerRadius = cornerRadius.coerceIn(0f, 40f),
+        clockScale = clockScale.coerceIn(0.6f, 1.8f),
+        clockBlur = clockBlur.coerceIn(6f, 30f),
+    )
+}
+
+internal fun overlaps(a: WidgetItem, b: WidgetItem): Boolean =
+    a.column < b.column + b.width &&
+        a.column + a.width > b.column &&
+        a.row < b.row + b.height &&
+        a.row + a.height > b.row
+
+internal fun fits(item: WidgetItem, others: List<WidgetItem>): Boolean =
+    item.column >= 0 && item.row >= 0 &&
+        item.column + item.width <= WIDGET_COLUMNS &&
+        item.row + item.height <= WIDGET_ROWS &&
+        others.none { it.id != item.id && overlaps(it, item) }
+
+/** First free slot for a new widget, scanning top-left to bottom-right. */
+fun nextFreePosition(type: WidgetType, items: List<WidgetItem>): Pair<Int, Int>? {
+    val w = type.defaultWidth.coerceIn(type.minWidth, WIDGET_COLUMNS)
+    val h = type.defaultHeight.coerceIn(type.minHeight, MAX_WIDGET_HEIGHT)
+    for (row in 0..WIDGET_ROWS - h) {
+        for (column in 0..WIDGET_COLUMNS - w) {
+            val probe = WidgetItem(type = type, column = column, row = row, width = w, height = h)
+            if (fits(probe, items)) return column to row
+        }
+    }
+    return null
+}
+
+private val DEFAULT_WIDGETS = listOf(
+    WidgetItem(
+        type = WidgetType.CLOCK,
+        column = 1,
+        row = 0,
+        width = 2,
+        height = 1,
+        clockTheme = ClockTheme.PAPER,
+    ),
+)
+
+/** Widget layout is stored as plain JSON so no serialization plugin is needed. */
+class WidgetSettingsStore(context: Context) {
+    private val prefs = context.getSharedPreferences("nori_widgets", Context.MODE_PRIVATE)
+
+    var saved by mutableStateOf(load())
+        private set
+
+    private fun load(): List<WidgetItem> {
+        val raw = prefs.getString("items", null) ?: return DEFAULT_WIDGETS
+        return runCatching {
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { index ->
+                val obj = array.optJSONObject(index) ?: return@mapNotNull null
+                // Old Battery/Note widgets are dropped instead of mutating
+                // into a surprise Clock after the catalog was trimmed.
+                val type = runCatching {
+                    WidgetType.valueOf(obj.optString("type", WidgetType.CLOCK.name))
+                }.getOrNull() ?: return@mapNotNull null
+                WidgetItem(
+                    id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
+                    type = type,
+                    column = obj.optInt("column", 0),
+                    row = obj.optInt("row", 0),
+                    width = obj.optInt("width", type.defaultWidth),
+                    height = obj.optInt("height", type.defaultHeight),
+                    shape = runCatching {
+                        WidgetShape.valueOf(obj.optString("shape", WidgetShape.SOFT.name))
+                    }.getOrDefault(WidgetShape.SOFT),
+                    cornerRadius = obj.optDouble("cornerRadius", 20.0).toFloat(),
+                    clockTheme = runCatching {
+                        ClockTheme.valueOf(obj.optString("clockTheme", ClockTheme.PAPER.name))
+                    }.getOrDefault(ClockTheme.PAPER),
+                    clockScale = obj.optDouble("clockScale", 1.0).toFloat(),
+                    clockGlass = obj.optBoolean("clockGlass", false),
+                    clockBlur = obj.optDouble("clockBlur", 16.0).toFloat(),
+                    showTime = obj.optBoolean("showTime", true),
+                    showDate = obj.optBoolean("showDate", true),
+                    showSeconds = obj.optBoolean("showSeconds", false),
+                    showArtwork = obj.optBoolean("showArtwork", true),
+                    showMediaInfo = obj.optBoolean("showMediaInfo", true),
+                    showMediaControls = obj.optBoolean("showMediaControls", true),
+                    showShortcutLabels = obj.optBoolean("showShortcutLabels", false),
+                    shortcutPackages = obj.optJSONArray("shortcutPackages")
+                        ?.let { array ->
+                            (0 until array.length())
+                                .map { array.optString(it) }
+                                .filter { it.isNotBlank() }
+                                .distinct()
+                                .take(4)
+                        }
+                        ?: emptyList(),
+                ).clamped()
+            }
+        }.getOrDefault(DEFAULT_WIDGETS)
+    }
+
+    fun save(items: List<WidgetItem>) {
+        val next = items.map { it.clamped() }
+        val array = JSONArray()
+        next.forEach { item ->
+            array.put(
+                JSONObject()
+                    .put("id", item.id)
+                    .put("type", item.type.name)
+                    .put("column", item.column)
+                    .put("row", item.row)
+                    .put("width", item.width)
+                    .put("height", item.height)
+                    .put("shape", item.shape.name)
+                    .put("cornerRadius", item.cornerRadius.toDouble())
+                    .put("clockTheme", item.clockTheme.name)
+                    .put("clockScale", item.clockScale.toDouble())
+                    .put("clockGlass", item.clockGlass)
+                    .put("clockBlur", item.clockBlur.toDouble())
+                    .put("showTime", item.showTime)
+                    .put("showDate", item.showDate)
+                    .put("showSeconds", item.showSeconds)
+                    .put("showArtwork", item.showArtwork)
+                    .put("showMediaInfo", item.showMediaInfo)
+                    .put("showMediaControls", item.showMediaControls)
+                    .put("showShortcutLabels", item.showShortcutLabels)
+                    .put("shortcutPackages", JSONArray(item.shortcutPackages)),
+            )
+        }
+        prefs.edit().putString("items", array.toString()).apply()
+        saved = next
+    }
+}
+
+@Composable
+fun rememberWidgetSettingsStore(): WidgetSettingsStore {
+    val context = LocalContext.current
+    return remember(context) { WidgetSettingsStore(context) }
+}

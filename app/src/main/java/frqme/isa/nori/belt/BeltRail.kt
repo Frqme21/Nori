@@ -44,6 +44,7 @@ fun BeltRail(
     progress: () -> Float,
     accent: Color,
     onSettings: () -> Unit,
+    onWidgets: () -> Unit,
     onFlip: () -> Unit,
     onWallpapers: () -> Unit,
     modifier: Modifier = Modifier,
@@ -102,6 +103,12 @@ fun BeltRail(
                 label = "Settings",
                 tint = Color.White,
                 onClick = onSettings,
+            )
+            RailButton(
+                icon = R.drawable.ic_rail_widgets,
+                label = "Widgets",
+                tint = accent,
+                onClick = onWidgets,
             )
             RailButton(
                 icon = R.drawable.ic_rail_flip,

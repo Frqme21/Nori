@@ -1,0 +1,494 @@
+package frqme.isa.nori.ui.widgets
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import frqme.isa.nori.R
+import frqme.isa.nori.drawer.AppInfo
+import frqme.isa.nori.drawer.FuzzySearch
+import frqme.isa.nori.settings.IconPackStyle
+import frqme.isa.nori.ui.home.GlassSlider
+import kotlin.math.roundToInt
+
+/** Compact save/cancel pills in the editor sheet header. */
+@Composable
+private fun WidgetEditorActions(
+    onCancel: () -> Unit,
+    onSave: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(
+            Modifier
+                .clickable(onClick = onCancel)
+                .background(Color.White.copy(alpha = 0.12f), RoundedCornerShape(50))
+                .border(0.75.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(50))
+                .padding(horizontal = 14.dp, vertical = 7.dp),
+        ) {
+            Text(text = "Cancel", color = Color.White.copy(alpha = 0.86f), fontSize = 11.sp)
+        }
+        Box(
+            Modifier
+                .clickable(onClick = onSave)
+                .background(Color.White, RoundedCornerShape(50))
+                .padding(horizontal = 16.dp, vertical = 7.dp),
+        ) {
+            Text(text = "Save", color = Color(0xFF0F172A), fontSize = 11.sp)
+        }
+    }
+}
+
+/** Bottom glass sheet: add widgets, then tune the selected one. */
+@Composable
+fun WidgetEditorSheet(
+    items: List<WidgetItem>,
+    selectedId: String?,
+    apps: List<frqme.isa.nori.drawer.AppInfo>,
+    iconPack: frqme.isa.nori.settings.IconPackStyle,
+    iconRadius: Float,
+    packPackage: String?,
+    hazeState: HazeState,
+    onSelect: (String) -> Unit,
+    onAdd: (WidgetType) -> Unit,
+    onChange: (WidgetItem) -> Unit,
+    onRemove: (String) -> Unit,
+    onCancel: () -> Unit,
+    onSave: () -> Unit,
+    onEditShortcuts: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var tab by remember { mutableIntStateOf(0) }
+    val editScrollState = rememberScrollState()
+    val selected = items.firstOrNull { it.id == selectedId }
+
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(320.dp),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                .border(
+                    0.75.dp,
+                    Color.White.copy(alpha = 0.24f),
+                    RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                )
+                .hazeEffect(
+                    state = hazeState,
+                    style = HazeStyle(
+                        backgroundColor = Color.Transparent,
+                        tint = HazeTint(Color(0xFF0B101B).copy(alpha = 0.52f)),
+                        blurRadius = 22.dp,
+                        noiseFactor = 0f,
+                    ),
+                ),
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF141824).copy(alpha = 0.3f),
+                            Color(0xFF080C14).copy(alpha = 0.36f),
+                        ),
+                    ),
+                ),
+        )
+
+        Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(text = "Widgets", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "Drag to move · corner handle to resize",
+                        color = Color.White.copy(alpha = 0.48f),
+                        fontSize = 10.sp,
+                    )
+                }
+                WidgetEditorActions(onCancel = onCancel, onSave = onSave)
+            }
+
+            Spacer(Modifier.height(10.dp))
+
+            Box(
+                Modifier
+                    .background(Color.Black.copy(alpha = 0.3f), RoundedCornerShape(14.dp))
+                    .padding(4.dp),
+            ) {
+                Row {
+                    EditorTab("Add", tab == 0) { tab = 0 }
+                    EditorTab("Edit", tab == 1) { tab = 1 }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+
+            if (tab == 0) {
+                Text(
+                    text = "Add to home",
+                    color = Color.White.copy(alpha = 0.62f),
+                    fontSize = 11.sp,
+                )
+                Spacer(Modifier.height(8.dp))
+                LazyRow(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(WidgetType.entries, key = { it.name }) { type ->
+                        CatalogCard(type = type) {
+                            onAdd(type)
+                            tab = 1
+                        }
+                    }
+                }
+            } else {
+                if (selected == null) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "Tap a widget on the home screen to customize it",
+                            color = Color.White.copy(alpha = 0.55f),
+                            fontSize = 12.sp,
+                        )
+                    }
+                } else {
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(editScrollState)
+                            .padding(bottom = 10.dp),
+                    ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = selected.type.title,
+                                color = Color.White,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Spacer(Modifier.weight(1f))
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color(0xFFEF4444).copy(alpha = 0.18f))
+                                    .border(
+                                        0.75.dp,
+                                        Color(0xFFEF4444).copy(alpha = 0.5f),
+                                        RoundedCornerShape(50),
+                                    )
+                                    .clickable { onRemove(selected.id) }
+                                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                            ) {
+                                Text(text = "Remove", color = Color(0xFFFCA5A5), fontSize = 11.sp)
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                        Text(text = "Shape", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            WidgetShape.entries.forEach { shape ->
+                                GlassChip(
+                                    label = shape.label,
+                                    active = selected.shape == shape,
+                                ) { onChange(selected.copy(shape = shape)) }
+                            }
+                        }
+
+                        when (selected.type) {
+                            WidgetType.MEDIA -> {
+                                Spacer(Modifier.height(12.dp))
+                                Text(text = "Media parts", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                                Spacer(Modifier.height(4.dp))
+                                ToggleRow("Artwork", selected.showArtwork) {
+                                    onChange(selected.copy(showArtwork = it))
+                                }
+                                ToggleRow("Track info", selected.showMediaInfo) {
+                                    onChange(selected.copy(showMediaInfo = it))
+                                }
+                                ToggleRow("Controls", selected.showMediaControls) {
+                                    onChange(selected.copy(showMediaControls = it))
+                                }
+                            }
+
+                            WidgetType.SHORTCUTS -> {
+                                Spacer(Modifier.height(12.dp))
+                                ToggleRow("App labels", selected.showShortcutLabels) {
+                                    onChange(selected.copy(showShortcutLabels = it))
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                Text(text = "Shortcut apps", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                                Spacer(Modifier.height(6.dp))
+                                val count = selected.shortcutPackages.size
+                                Box(
+                                    Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(Color.White.copy(alpha = 0.12f))
+                                        .border(0.75.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(50))
+                                        .clickable(onClick = onEditShortcuts)
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        text = if (count == 0) "Change apps (using dock)" else "Change apps ($count)",
+                                        color = Color.White.copy(alpha = 0.9f),
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                            }
+
+                            WidgetType.CLOCK -> Unit
+                        }
+
+                        if (selected.type == WidgetType.CLOCK) {
+                            Spacer(Modifier.height(12.dp))
+                            Text(text = "Clock theme", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                            Spacer(Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                ClockTheme.entries.forEach { theme ->
+                                    GlassChip(
+                                        label = theme.label,
+                                        active = selected.clockTheme == theme,
+                                    ) { onChange(selected.copy(clockTheme = theme)) }
+                                }
+                            }
+
+                            Spacer(Modifier.height(10.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(
+                                    text = "Clock size",
+                                    color = Color.White.copy(alpha = 0.72f),
+                                    fontSize = 11.sp,
+                                )
+                                Text(
+                                    text = "${(selected.clockScale * 100).roundToInt()}%",
+                                    color = Color.White.copy(alpha = 0.55f),
+                                    fontSize = 11.sp,
+                                )
+                            }
+                            GlassSlider(
+                                value = selected.clockScale,
+                                range = 0.6f..1.8f,
+                                steps = 12,
+                                onValueChange = { onChange(selected.copy(clockScale = it)) },
+                            )
+
+                            Spacer(Modifier.height(10.dp))
+                            Text(text = "Clock parts", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                            Spacer(Modifier.height(4.dp))
+                            ToggleRow("Show time", selected.showTime) {
+                                onChange(selected.copy(showTime = it))
+                            }
+                            ToggleRow("Show date", selected.showDate) {
+                                onChange(selected.copy(showDate = it))
+                            }
+                            ToggleRow("Show seconds", selected.showSeconds) {
+                                onChange(selected.copy(showSeconds = it))
+                            }
+
+                            Spacer(Modifier.height(8.dp))
+                            ToggleRow("Clock glass", selected.clockGlass) {
+                                onChange(selected.copy(clockGlass = it))
+                            }
+
+                            if (selected.clockGlass) {
+                                Spacer(Modifier.height(8.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(
+                                        text = "Face blur",
+                                        color = Color.White.copy(alpha = 0.72f),
+                                        fontSize = 11.sp,
+                                    )
+                                    Text(
+                                        text = "${selected.clockBlur.roundToInt()} dp",
+                                        color = Color.White.copy(alpha = 0.55f),
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                                GlassSlider(
+                                    value = selected.clockBlur,
+                                    range = 6f..30f,
+                                    steps = 12,
+                                    onValueChange = { onChange(selected.copy(clockBlur = it)) },
+                                )
+                            }
+                        }
+
+                        if (selected.shape != WidgetShape.PILL) {
+                            Spacer(Modifier.height(10.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(
+                                    text = "Corners",
+                                    color = Color.White.copy(alpha = 0.72f),
+                                    fontSize = 11.sp,
+                                )
+                                Text(
+                                    text = "${selected.cornerRadius.roundToInt()} dp",
+                                    color = Color.White.copy(alpha = 0.55f),
+                                    fontSize = 11.sp,
+                                )
+                            }
+                            GlassSlider(
+                                value = selected.cornerRadius,
+                                range = 0f..40f,
+                                steps = 20,
+                                onValueChange = { onChange(selected.copy(cornerRadius = it)) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorTab(label: String, active: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clickable(onClick = onClick)
+            .background(
+                if (active) Color.White.copy(alpha = 0.16f) else Color.Transparent,
+                RoundedCornerShape(10.dp),
+            )
+            .padding(horizontal = 18.dp, vertical = 8.dp),
+    ) {
+        Text(
+            text = label,
+            color = if (active) Color.White else Color.White.copy(alpha = 0.6f),
+            fontSize = 12.sp,
+        )
+    }
+}
+
+@Composable
+private fun CatalogCard(type: WidgetType, onClick: () -> Unit) {
+    val icon = when (type) {
+        WidgetType.CLOCK -> R.drawable.ic_widget_clock
+        WidgetType.MEDIA -> R.drawable.ic_widget_media
+        WidgetType.SHORTCUTS -> R.drawable.ic_widget_shortcuts
+    }
+    Column(
+        Modifier
+            .width(96.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.White.copy(alpha = 0.08f))
+            .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier
+                .size(38.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.White.copy(alpha = 0.12f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(icon),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(Color.White),
+                modifier = Modifier.size(20.dp),
+            )
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(text = type.title, color = Color.White.copy(alpha = 0.92f), fontSize = 12.sp)
+        Text(
+            text = type.description,
+            color = Color.White.copy(alpha = 0.42f),
+            fontSize = 9.sp,
+            maxLines = 2,
+        )
+    }
+}
+
+@Composable
+private fun ToggleRow(
+    label: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = label,
+            color = Color.White.copy(alpha = 0.72f),
+            fontSize = 11.sp,
+        )
+        Spacer(Modifier.weight(1f))
+        GlassChip(
+            label = if (checked) "On" else "Off",
+            active = checked,
+        ) { onChange(!checked) }
+    }
+}
+
+@Composable
+private fun GlassChip(
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(50))
+            .background(
+                if (active) Color.White.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.08f),
+            )
+            .border(
+                0.75.dp,
+                Color.White.copy(alpha = if (active) 0.9f else 0.14f),
+                RoundedCornerShape(50),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 7.dp),
+    ) {
+        Text(
+            text = label,
+            color = if (active) Color(0xFF0F172A) else Color.White.copy(alpha = 0.74f),
+            fontSize = 11.sp,
+        )
+    }
+}

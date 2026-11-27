@@ -16,11 +16,26 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import android.view.ViewConfiguration
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -31,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
@@ -38,7 +54,9 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import frqme.isa.nori.belt.BeltPhase
@@ -50,15 +68,22 @@ import frqme.isa.nori.belt.rememberBeltController
 import frqme.isa.nori.drawer.AppDrawer
 import frqme.isa.nori.drawer.DrawerPhase
 import frqme.isa.nori.drawer.rememberDrawerController
+import frqme.isa.nori.drawer.FuzzySearch
 import frqme.isa.nori.drawer.rememberInstalledApps
 import frqme.isa.nori.iconpack.rememberInstalledIconPacks
 import frqme.isa.nori.settings.rememberLauncherSettingsStore
 import frqme.isa.nori.ui.home.DockEditOverlay
 import frqme.isa.nori.ui.home.HomeDock
-import frqme.isa.nori.ui.home.RiceClock
 import frqme.isa.nori.ui.home.rememberDockSettingsStore
 import frqme.isa.nori.ui.settings.SettingsScreen
 import frqme.isa.nori.ui.settings.WallpaperManagerScreen
+import frqme.isa.nori.ui.widgets.WidgetEditorSheet
+import frqme.isa.nori.ui.widgets.WidgetItem
+import frqme.isa.nori.ui.widgets.WidgetLayer
+import frqme.isa.nori.ui.widgets.WidgetType
+import frqme.isa.nori.ui.widgets.clamped
+import frqme.isa.nori.ui.widgets.nextFreePosition
+import frqme.isa.nori.ui.widgets.rememberWidgetSettingsStore
 import frqme.isa.nori.wallpaper.PaletteExtractor
 import frqme.isa.nori.wallpaper.WallpaperCanvas
 import frqme.isa.nori.wallpaper.seedPresets
@@ -176,6 +201,76 @@ fun NoriLauncherRoot(
         wallpaperReturnsToSettings = fromSettings
     }
 
+    // Widget editor: edits happen on a draft so Cancel restores the home grid.
+    val widgetStore = rememberWidgetSettingsStore()
+    var widgetsEditing by remember { mutableStateOf(false) }
+    var widgetDraft by remember { mutableStateOf(widgetStore.saved) }
+    var selectedWidgetId by remember { mutableStateOf<String?>(null) }
+    val widgetBounds = remember { mutableStateOf<List<Rect>>(emptyList()) }
+    val widgetsProgress by animateFloatAsState(
+        targetValue = if (widgetsEditing) 1f else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "widget-edit-progress",
+    )
+
+    fun openWidgets() {
+        controller.close()
+        settingsOpen = false
+        wallpaperManagerOpen = false
+        widgetDraft = widgetStore.saved
+        selectedWidgetId = widgetDraft.firstOrNull()?.id
+        widgetsEditing = true
+    }
+
+    fun saveWidgets() {
+        widgetStore.save(widgetDraft)
+        widgetsEditing = false
+        selectedWidgetId = null
+    }
+
+    fun cancelWidgets() {
+        widgetsEditing = false
+        selectedWidgetId = null
+    }
+
+    fun addWidget(type: WidgetType) {
+        val position = nextFreePosition(type, widgetDraft) ?: return
+        val item = WidgetItem(
+            type = type,
+            column = position.first,
+            row = position.second,
+            width = type.defaultWidth,
+            height = type.defaultHeight,
+        )
+        widgetDraft = widgetDraft + item
+        selectedWidgetId = item.id
+    }
+
+    fun updateWidget(item: WidgetItem) {
+        widgetDraft = widgetDraft.map { if (it.id == item.id) item.clamped() else it }
+    }
+
+    fun removeWidget(id: String) {
+        widgetDraft = widgetDraft.filter { it.id != id }
+        if (selectedWidgetId == id) selectedWidgetId = widgetDraft.firstOrNull()?.id
+    }
+    var shortcutEditorId by remember { mutableStateOf<String?>(null) }
+    var shortcutEditorPackages by remember { mutableStateOf<List<String>>(emptyList()) }
+    fun openShortcutEditor() {
+        val id = selectedWidgetId ?: return
+        val item = widgetDraft.firstOrNull { it.id == id } ?: return
+        shortcutEditorPackages = if (item.shortcutPackages.isNotEmpty()) item.shortcutPackages else activeDockSettings.packages.take(4)
+        shortcutEditorId = id
+    }
+    fun saveShortcutEditor() {
+        val id = shortcutEditorId ?: return
+        widgetDraft = widgetDraft.map { if (it.id == id) it.copy(shortcutPackages = shortcutEditorPackages.take(4)) else it }
+        shortcutEditorId = null
+    }
+    fun cancelShortcutEditor() {
+        shortcutEditorId = null
+    }
+
     fun flipBeltSide() {
         val next = if (settingsStore.saved.beltSide == TiltDirection.RIGHT) {
             TiltDirection.LEFT
@@ -226,9 +321,10 @@ fun NoriLauncherRoot(
     // gesture block never captures a stale null rectangle.
     val dockBounds = remember { mutableStateOf<Rect?>(null) }
 
-    BackHandler(enabled = dockEditing || settingsOpen || wallpaperManagerOpen) {
+    BackHandler(enabled = dockEditing || widgetsEditing || settingsOpen || wallpaperManagerOpen) {
         when {
             dockEditing -> cancelDockEdit()
+            widgetsEditing -> cancelWidgets()
             wallpaperManagerOpen -> {
                 wallpaperManagerOpen = false
                 if (wallpaperReturnsToSettings) settingsOpen = true
@@ -239,7 +335,7 @@ fun NoriLauncherRoot(
 
     PredictiveBackHandler(
         enabled = controller.phase != BeltPhase.CLOSED &&
-            !settingsOpen && !wallpaperManagerOpen && !dockEditing,
+            !settingsOpen && !wallpaperManagerOpen && !dockEditing && !widgetsEditing,
     ) { events ->
         try {
             events.collect { event ->
@@ -256,7 +352,7 @@ fun NoriLauncherRoot(
 
     PredictiveBackHandler(
         enabled = drawerController.phase != DrawerPhase.CLOSED &&
-            !settingsOpen && !wallpaperManagerOpen && !dockEditing,
+            !settingsOpen && !wallpaperManagerOpen && !dockEditing && !widgetsEditing,
     ) { events ->
         try {
             events.collect { event ->
@@ -314,7 +410,7 @@ fun NoriLauncherRoot(
         // One full-screen surface: long-press opens the belt, vertical drag
         // opens the drawer from anywhere on the home screen.
         if (controller.phase == BeltPhase.CLOSED &&
-            !dockEditing && !settingsOpen && !wallpaperManagerOpen
+            !dockEditing && !widgetsEditing && !settingsOpen && !wallpaperManagerOpen
         ) {
             Box(
                 Modifier
@@ -341,10 +437,12 @@ fun NoriLauncherRoot(
                                     // Dock icons own their taps. Skipping the
                                     // whole gesture here keeps a launch tap
                                     // from also opening the drawer.
-                                    if (dockBounds.value?.contains(
-                                            down.position.x.toInt(),
-                                            down.position.y.toInt(),
-                                        ) == true
+                                    val x = down.position.x.toInt()
+                                    val y = down.position.y.toInt()
+                                    // Widgets own their taps and edit gestures;
+                                    // home long-press/drawer must not fire on top.
+                                    if (dockBounds.value?.contains(x, y) == true ||
+                                        widgetBounds.value.any { it.contains(x, y) }
                                     ) {
                                         continue
                                     }
@@ -485,12 +583,25 @@ fun NoriLauncherRoot(
                     alpha = (1f - 0.38f * t) * (1f - e)
                 },
         ) {
-            RiceClock(
+            WidgetLayer(
+                items = if (widgetsEditing) widgetDraft else widgetStore.saved,
+                apps = apps,
+                dockPackages = activeDockSettings.packages,
+                hazeState = hazeState,
                 palette = palette,
+                iconPack = settings.iconPack,
+                iconRadius = settings.iconCornerRadius,
+                packPackage = settings.iconPackPackage,
+                editing = widgetsEditing,
+                selectedId = selectedWidgetId,
+                onSelect = { selectedWidgetId = it },
+                onRemove = { removeWidget(it) },
+                onChange = { updateWidget(it) },
+                onBounds = { widgetBounds.value = it },
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
+                    .fillMaxSize()
                     .statusBarsPadding()
-                    .padding(top = 44.dp),
+                    .padding(horizontal = 12.dp),
             )
 
             // Silhouette frost over icons/widgets while the belt is open.
@@ -503,21 +614,26 @@ fun NoriLauncherRoot(
             )
 
             if (settings.dockVisible) {
-                HomeDock(
-                    apps = apps,
-                    settings = activeDockSettings,
-                    preset = activePreset,
-                    hazeState = hazeState,
-                    iconPack = settings.iconPack,
-                    iconRadius = settings.iconCornerRadius,
-                    packPackage = settings.iconPackPackage,
-                    modifier = Modifier
+                Box(
+                    Modifier
                         .align(Alignment.BottomCenter)
-                        .navigationBarsPadding()
-                        .padding(bottom = 16.dp),
-                    onBounds = { dockBounds.value = it },
-                    onEditRequest = { beginDockEdit() },
-                )
+                        .graphicsLayer { alpha = 1f - widgetsProgress },
+                ) {
+                    HomeDock(
+                        apps = apps,
+                        settings = activeDockSettings,
+                        preset = activePreset,
+                        hazeState = hazeState,
+                        iconPack = settings.iconPack,
+                        iconRadius = settings.iconCornerRadius,
+                        packPackage = settings.iconPackPackage,
+                        modifier = Modifier
+                            .navigationBarsPadding()
+                            .padding(bottom = 16.dp),
+                        onBounds = { dockBounds.value = it },
+                        onEditRequest = { beginDockEdit() },
+                    )
+                }
             }
         }
 
@@ -555,6 +671,7 @@ fun NoriLauncherRoot(
                 progress = { controller.progress.value },
                 accent = accent,
                 onSettings = { openSettings() },
+                onWidgets = { openWidgets() },
                 onFlip = { flipBeltSide() },
                 onWallpapers = { openWallpaperManager(fromSettings = false) },
                 modifier = Modifier.fillMaxSize(),
@@ -599,6 +716,165 @@ fun NoriLauncherRoot(
                 packPackage = settings.iconPackPackage,
                 modifier = Modifier.fillMaxSize(),
             )
+        }
+
+        AnimatedVisibility(
+            visible = widgetsEditing,
+            enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
+                slideInVertically(
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    initialOffsetY = { it / 5 },
+                ),
+            exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
+                slideOutVertically(
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    targetOffsetY = { it / 5 },
+                ),
+            label = "widget-editor-sheet",
+        ) {
+            // Only the sheet itself blocks taps; the grid above stays fully
+            // draggable. Home gestures are already off while editing.
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                WidgetEditorSheet(
+                    items = widgetDraft,
+                    selectedId = selectedWidgetId,
+                    apps = apps,
+                    iconPack = settings.iconPack,
+                    iconRadius = settings.iconCornerRadius,
+                    packPackage = settings.iconPackPackage,
+                    hazeState = hazeState,
+                    onSelect = { selectedWidgetId = it },
+                    onAdd = { addWidget(it) },
+                    onChange = { updateWidget(it) },
+                    onRemove = { removeWidget(it) },
+                    onCancel = { cancelWidgets() },
+                    onSave = { saveWidgets() },
+                    onEditShortcuts = { openShortcutEditor() },
+                    modifier = Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {},
+                    ),
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = shortcutEditorId != null,
+            enter = fadeIn() + slideInVertically(initialOffsetY = { it / 4 }),
+            exit = fadeOut() + slideOutVertically(targetOffsetY = { it / 4 }),
+            label = "shortcut-editor",
+        ) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { cancelShortcutEditor() },
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    Modifier
+                        .padding(20.dp)
+                        .fillMaxWidth()
+                        .background(Color(0xFF121520), RoundedCornerShape(24.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(24.dp))
+                        .padding(16.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        ),
+                ) {
+                    Text("Shortcuts", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Tap apps to add/remove (max 4).", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        shortcutEditorPackages.forEach { pkg ->
+                            val app = apps.firstOrNull { it.packageName == pkg }
+                            if (app != null) {
+                                Box(
+                                    Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .border(1.dp, Color.White.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            shortcutEditorPackages = shortcutEditorPackages.filter { it != pkg }
+                                        },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Image(
+                                        bitmap = app.displayIcon(settings.iconPack, settings.iconPackPackage),
+                                        contentDescription = app.label,
+                                        modifier = Modifier.size(30.dp).clip(RoundedCornerShape(settings.iconCornerRadius.dp)),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    val ranked = remember(apps) { FuzzySearch.rank(apps, "") }
+                    androidx.compose.foundation.lazy.LazyColumn(
+                        modifier = Modifier.height(280.dp).fillMaxWidth(),
+                    ) {
+                        items(ranked.size) { idx ->
+                            val app = ranked[idx]
+                            val selected = shortcutEditorPackages.contains(app.packageName)
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        shortcutEditorPackages = if (selected) {
+                                            shortcutEditorPackages.filter { it != app.packageName }
+                                        } else if (shortcutEditorPackages.size < 4) {
+                                            shortcutEditorPackages + app.packageName
+                                        } else {
+                                            shortcutEditorPackages
+                                        }
+                                    }
+                                    .padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Image(
+                                    bitmap = app.displayIcon(settings.iconPack, settings.iconPackPackage),
+                                    contentDescription = app.label,
+                                    modifier = Modifier.size(36.dp).clip(RoundedCornerShape(settings.iconCornerRadius.dp)),
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(app.label, color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                if (selected) Text("✓", color = Color(0xFF34D399))
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = "Cancel",
+                            color = Color.White.copy(alpha = 0.8f),
+                            modifier = Modifier
+                                .clickable { cancelShortcutEditor() }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                        Text(
+                            text = "Save",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clickable { saveShortcutEditor() }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                        )
+                    }
+                }
+            }
         }
 
         AnimatedVisibility(
