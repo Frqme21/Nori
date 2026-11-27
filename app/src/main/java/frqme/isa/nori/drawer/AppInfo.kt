@@ -12,6 +12,8 @@ data class AppInfo(
     val className: String,
     // Pre-rasterized off the main thread so composing the grid never stalls.
     val icon: ImageBitmap,
+    /** Wallpaper-tinted icon built from the app's monochrome layer, if it has one. */
+    val themedIcon: ImageBitmap? = null,
 ) {
     val searchKey: String = "$label $packageName".lowercase(Locale.getDefault())
 }

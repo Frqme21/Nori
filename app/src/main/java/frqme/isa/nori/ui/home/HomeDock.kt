@@ -25,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -41,11 +40,13 @@ import dev.chrisbanes.haze.hazeEffect
 import frqme.isa.nori.drawer.AppInfo
 import frqme.isa.nori.drawer.launchApp
 import frqme.isa.nori.settings.IconPackStyle
-import frqme.isa.nori.settings.iconFilter
 import frqme.isa.nori.wallpaper.WallpaperPreset
 import kotlin.math.roundToInt
 
 /** Resolves saved package names against the already-loaded launcher app list. */
+private fun iconFor(app: AppInfo, pack: IconPackStyle) =
+    if (pack == IconPackStyle.THEMED) app.themedIcon ?: app.icon else app.icon
+
 fun dockEntries(apps: List<AppInfo>, settings: DockSettings): List<AppInfo?> {
     val byPackage = apps.associateBy { it.packageName }
     val filled = settings.packages.mapNotNull { byPackage[it] }.take(settings.slotCount)
@@ -60,7 +61,6 @@ fun HomeDock(
     preset: WallpaperPreset,
     hazeState: HazeState,
     iconPack: IconPackStyle = IconPackStyle.SYSTEM,
-    accent: Color = Color.White,
     modifier: Modifier = Modifier,
     onBounds: (Rect) -> Unit = {},
     onEditRequest: () -> Unit = {},
@@ -74,7 +74,6 @@ fun HomeDock(
         blurRadius = settings.blur,
         editing = false,
         iconPack = iconPack,
-        accent = accent,
         modifier = modifier,
         onBounds = onBounds,
         onAppClick = { _, app -> launchApp(context, app) },
@@ -95,7 +94,6 @@ fun GlassDockPill(
     hazeState: HazeState,
     blurRadius: Float = 0f,
     iconPack: IconPackStyle = IconPackStyle.SYSTEM,
-    accent: Color = Color.White,
     modifier: Modifier = Modifier,
     onBounds: (Rect) -> Unit = {},
     onAppClick: (Int, AppInfo) -> Unit = { _, _ -> },
@@ -105,7 +103,6 @@ fun GlassDockPill(
 ) {
     val density = LocalDensity.current
     val shape = RoundedCornerShape(settings.radius.dp)
-    val iconTint: ColorFilter? = iconFilter(iconPack, accent)
     var draggingIndex by remember { mutableIntStateOf(-1) }
     val pitchPx = with(density) { (44.dp + 14.dp).toPx() }
 
@@ -207,9 +204,8 @@ fun GlassDockPill(
                         contentAlignment = Alignment.Center,
                     ) {
                         Image(
-                            bitmap = app.icon,
+                            bitmap = iconFor(app, iconPack),
                             contentDescription = app.label,
-                            colorFilter = iconTint,
                             modifier = Modifier.size(44.dp),
                         )
                         if (editing) {

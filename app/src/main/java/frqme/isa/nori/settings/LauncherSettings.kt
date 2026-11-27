@@ -6,17 +6,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
 import frqme.isa.nori.belt.TiltDirection
 
-/** Simple icon treatments offered in Settings. */
+/** Icon treatments: the normal system icon or Android-style themed icons. */
 enum class IconPackStyle(
     val label: String,
 ) {
     SYSTEM("System"),
-    MONO("Mono"),
-    TINTED("Tinted"),
+    THEMED("Themed"),
 }
 
 /** Launcher-wide preferences, kept separate from the dock editor draft. */
@@ -38,9 +36,10 @@ class LauncherSettingsStore(context: Context) {
         val side = runCatching {
             TiltDirection.valueOf(prefs.getString("beltSide", TiltDirection.RIGHT.name)!!)
         }.getOrDefault(TiltDirection.RIGHT)
-        val iconPack = runCatching {
-            IconPackStyle.valueOf(prefs.getString("iconPack", IconPackStyle.SYSTEM.name)!!)
-        }.getOrDefault(IconPackStyle.SYSTEM)
+        // Old Mono/Tinted choices are retired; unknown values fall back to System.
+        val iconPack = IconPackStyle.entries.firstOrNull {
+            it.name == prefs.getString("iconPack", IconPackStyle.SYSTEM.name)
+        } ?: IconPackStyle.SYSTEM
         return LauncherSettings(
             beltSide = side,
             dockVisible = prefs.getBoolean("dockVisible", true),
@@ -71,11 +70,3 @@ fun rememberLauncherSettingsStore(): LauncherSettingsStore {
     val context = LocalContext.current
     return remember(context) { LauncherSettingsStore(context) }
 }
-
-/** Color filter used by dock and drawer icons for the selected pack style. */
-fun iconFilter(pack: IconPackStyle, accent: androidx.compose.ui.graphics.Color): ColorFilter? =
-    when (pack) {
-        IconPackStyle.SYSTEM -> null
-        IconPackStyle.MONO -> ColorFilter.tint(androidx.compose.ui.graphics.Color.White)
-        IconPackStyle.TINTED -> ColorFilter.tint(accent)
-    }

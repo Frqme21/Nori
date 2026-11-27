@@ -3,10 +3,17 @@ package frqme.isa.nori.ui
 import android.graphics.Rect
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import android.view.ViewConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -26,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -84,9 +92,6 @@ fun NoriLauncherRoot(
     val drawerController = rememberDrawerController()
     val dockStore = rememberDockSettingsStore()
     val hazeState = rememberHazeState()
-    // Start the one-time app/icon load at launcher startup, not on first drag.
-    val drawerIconPx = with(density) { 52.dp.toPx().toInt().coerceAtLeast(1) }
-    val apps = rememberInstalledApps(drawerIconPx)
 
     val activePreset = presets.firstOrNull { it.id == settings.activeWallpaperId }
         ?: presets.first()
@@ -193,11 +198,18 @@ fun NoriLauncherRoot(
             PaletteExtractor.forPreset(context, activePreset)
         }
     }
+    val accentTarget = palette.firstOrNull()?.let { Color(it) } ?: Color.White
     val accent by animateColorAsState(
-        targetValue = palette.firstOrNull()?.let { Color(it) } ?: Color.White,
+        targetValue = accentTarget,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "belt-accent",
     )
+
+    // Start the one-time app/icon load at launcher startup, not on first drag.
+    // Key themed icons off the target color: the animated accent changes on
+    // every frame and would otherwise restart the whole reload mid-transition.
+    val drawerIconPx = with(density) { 52.dp.toPx().toInt().coerceAtLeast(1) }
+    val apps = rememberInstalledApps(drawerIconPx, accentTarget.toArgb())
 
     val beltBackActive = remember { mutableStateOf(false) }
     val drawerBackActive = remember { mutableStateOf(false) }
@@ -489,7 +501,6 @@ fun NoriLauncherRoot(
                     preset = activePreset,
                     hazeState = hazeState,
                     iconPack = settings.iconPack,
-                    accent = accent,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .navigationBarsPadding()
@@ -575,7 +586,20 @@ fun NoriLauncherRoot(
             )
         }
 
-        if (settingsOpen) {
+        AnimatedVisibility(
+            visible = settingsOpen,
+            enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
+                slideInVertically(
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    initialOffsetY = { it / 10 },
+                ),
+            exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
+                slideOutVertically(
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    targetOffsetY = { it / 10 },
+                ),
+            label = "settings-screen",
+        ) {
             SettingsScreen(
                 settings = settings,
                 hazeState = hazeState,
@@ -596,7 +620,20 @@ fun NoriLauncherRoot(
             )
         }
 
-        if (wallpaperManagerOpen) {
+        AnimatedVisibility(
+            visible = wallpaperManagerOpen,
+            enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
+                slideInHorizontally(
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    initialOffsetX = { it / 6 },
+                ),
+            exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
+                slideOutHorizontally(
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    targetOffsetX = { it / 6 },
+                ),
+            label = "wallpaper-manager-screen",
+        ) {
             WallpaperManagerScreen(
                 presets = presets,
                 activeId = activePreset.id,

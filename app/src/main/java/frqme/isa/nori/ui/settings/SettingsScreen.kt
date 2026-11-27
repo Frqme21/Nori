@@ -1,11 +1,14 @@
 package frqme.isa.nori.ui.settings
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,7 +37,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
@@ -44,7 +47,6 @@ import frqme.isa.nori.R
 import frqme.isa.nori.belt.TiltDirection
 import frqme.isa.nori.settings.IconPackStyle
 import frqme.isa.nori.settings.LauncherSettings
-import kotlin.math.roundToInt
 
 /** Minimal Settings surface using the same glass language as the dock/editor. */
 @Composable
@@ -83,6 +85,18 @@ fun SettingsScreen(
                             Color(0xFF05070C).copy(alpha = 0.62f),
                         ),
                     ),
+                ),
+        )
+
+        // Keeps home gestures from firing through empty areas while this
+        // sheet is leaving the screen.
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
                 ),
         )
 
@@ -324,6 +338,7 @@ private fun GlassToggle(
 ) {
     val progress by animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "glass-toggle",
     )
     Box(
@@ -337,11 +352,13 @@ private fun GlassToggle(
             )
             .border(0.75.dp, Color.White.copy(alpha = 0.2f), CircleShape)
             .clickable(onClick = onToggle),
+        contentAlignment = Alignment.CenterStart,
     ) {
+        // Travel is in dp; using raw pixels here left the "on" thumb stranded
+        // in the middle of the track on high-density screens.
         Box(
             Modifier
-                .offset { IntOffset((progress * 21f).roundToInt(), 0) }
-                .padding(3.dp)
+                .offset(x = 3.dp + (progress * 21f).dp)
                 .size(23.dp)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.92f)),

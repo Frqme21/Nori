@@ -36,7 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -54,7 +53,6 @@ import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import frqme.isa.nori.settings.IconPackStyle
-import frqme.isa.nori.settings.iconFilter
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 
@@ -141,13 +139,18 @@ fun AppDrawer(
                                     ?: break
                                 val dy = change.position.y - lastY
 
-                                if (!dragging && ownsClose && dy > touchSlop) {
+                                // Accumulate from the first move event: a slow,
+                                // steady pull produces tiny per-event deltas and
+                                // must still be recognized as a close gesture.
+                                if (ownsClose) {
+                                    totalDown += dy
+                                    if (totalDown > maxDown) maxDown = totalDown
+                                }
+                                if (!dragging && ownsClose && totalDown > touchSlop) {
                                     dragging = true
                                 }
 
                                 if (dragging) {
-                                    totalDown += dy
-                                    if (totalDown > maxDown) maxDown = totalDown
                                     val now = change.uptimeMillis
                                     val dt = (now - lastTime).coerceAtLeast(1L)
                                     lastTime = now
@@ -311,7 +314,7 @@ fun AppDrawer(
                                 AppTile(
                                     app = app,
                                     enabled = ready,
-                                    tint = iconFilter(iconPack, accent),
+                                    iconPack = iconPack,
                                     modifier = Modifier.weight(1f),
                                     onClick = { launchApp(context, app) },
                                 )
@@ -351,7 +354,7 @@ private fun SearchGlyph(color: Color) {
 private fun AppTile(
     app: AppInfo,
     enabled: Boolean,
-    tint: ColorFilter? = null,
+    iconPack: IconPackStyle,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -360,9 +363,12 @@ private fun AppTile(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Image(
-            bitmap = app.icon,
+            bitmap = if (iconPack == IconPackStyle.THEMED) {
+                app.themedIcon ?: app.icon
+            } else {
+                app.icon
+            },
             contentDescription = null,
-            colorFilter = tint,
             modifier = Modifier.size(52.dp),
         )
         Spacer(Modifier.height(7.dp))
