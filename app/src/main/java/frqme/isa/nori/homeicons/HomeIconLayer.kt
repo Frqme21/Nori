@@ -7,7 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -25,6 +25,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.material3.Text
@@ -34,16 +35,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import frqme.isa.nori.R
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import frqme.isa.nori.drawer.AppInfo
 import frqme.isa.nori.drawer.launchApp
@@ -116,6 +121,8 @@ fun HomeIconLayer(
 ) {
     if (!enabled) return
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val bounds = remember { mutableStateMapOf<String, Rect>() }
     val onBoundsState = rememberUpdatedState(onBounds)
     LaunchedEffect(Unit) {
@@ -214,12 +221,54 @@ fun HomeIconLayer(
                                 .fillMaxSize()
                                 .padding(4.dp)
                                 .clip(RoundedCornerShape(iconRadius.dp))
-                                .combinedClickable(
-                                    onClick = {
-                                        if (resizingId != null) { resizingId = null } else launchApp(context, app)
-                                    },
-                                    onLongClick = { if (resizingId == null) showMenu = true },
-                                ),
+                                .pointerInput(item.id, resizingId) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            if (resizingId != null) {
+                                                // wait for release then clear
+                                                do {
+                                                    val ev = awaitPointerEvent()
+                                                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (!ch.pressed) break
+                                                } while (true)
+                                                resizingId = null
+                                                continue
+                                            }
+                                            var menuShown = false
+                                            var didMove = false
+                                            val menuJob = scope.launch {
+                                                delay(400L)
+                                                if (!didMove && resizingId == null) {
+                                                    showMenu = true
+                                                    menuShown = true
+                                                }
+                                            }
+                                            val moveJob = scope.launch {
+                                                delay(900L)
+                                                if (down.pressed && resizingId == null) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    showMenu = false
+                                                    movingId = item.id
+                                                    didMove = true
+                                                }
+                                            }
+                                            try {
+                                                do {
+                                                    val ev = awaitPointerEvent()
+                                                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (!ch.pressed) break
+                                                } while (true)
+                                            } finally {
+                                                menuJob.cancel()
+                                                moveJob.cancel()
+                                            }
+                                            if (!menuShown && !didMove && movingId != item.id && resizingId == null) {
+                                                launchApp(context, app)
+                                            }
+                                        }
+                                    }
+                                },
                             contentAlignment = Alignment.Center,
                         ) {
                             Image(
@@ -240,12 +289,53 @@ fun HomeIconLayer(
                                 .clip(RoundedCornerShape(iconRadius.dp))
                                 .background(bg)
                                 .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(iconRadius.dp))
-                                .combinedClickable(
-                                    onClick = {
-                                        if (resizingId != null) { resizingId = null } else launchApp(context, app)
-                                    },
-                                    onLongClick = { if (resizingId == null) showMenu = true },
-                                ),
+                                .pointerInput(item.id, resizingId) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            val down = awaitFirstDown(requireUnconsumed = false)
+                                            if (resizingId != null) {
+                                                do {
+                                                    val ev = awaitPointerEvent()
+                                                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (!ch.pressed) break
+                                                } while (true)
+                                                resizingId = null
+                                                continue
+                                            }
+                                            var menuShown = false
+                                            var didMove = false
+                                            val menuJob = scope.launch {
+                                                delay(400L)
+                                                if (!didMove && resizingId == null) {
+                                                    showMenu = true
+                                                    menuShown = true
+                                                }
+                                            }
+                                            val moveJob = scope.launch {
+                                                delay(900L)
+                                                if (down.pressed && resizingId == null) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    showMenu = false
+                                                    movingId = item.id
+                                                    didMove = true
+                                                }
+                                            }
+                                            try {
+                                                do {
+                                                    val ev = awaitPointerEvent()
+                                                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                                    if (!ch.pressed) break
+                                                } while (true)
+                                            } finally {
+                                                menuJob.cancel()
+                                                moveJob.cancel()
+                                            }
+                                            if (!menuShown && !didMove && movingId != item.id && resizingId == null) {
+                                                launchApp(context, app)
+                                            }
+                                        }
+                                    }
+                                },
                             contentAlignment = Alignment.Center,
                         ) {
                             Image(
