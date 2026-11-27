@@ -118,6 +118,7 @@ fun HomeIconLayer(
     onRemove: (String) -> Unit = {},
     onResize: (String, Int, Int) -> Unit = { _, _, _ -> },
     onMove: (String, Int, Int) -> Unit = { _, _, _ -> },
+    onUpdateFolder: (String, String, List<String>) -> Unit = { _, _, _ -> },
 ) {
     if (!enabled) return
     val context = LocalContext.current
@@ -132,6 +133,7 @@ fun HomeIconLayer(
 
     var resizingId by remember { mutableStateOf<String?>(null) }
     var movingId by remember { mutableStateOf<String?>(null) }
+    var openFolderId by remember { mutableStateOf<String?>(null) }
     val density = LocalDensity.current
     BoxWithConstraints(
         modifier
@@ -256,7 +258,11 @@ fun HomeIconLayer(
                                                 if (didMove) movingId = null
                                             }
                                             if (!menuShown && !didMove && movingId != item.id && resizingId == null) {
-                                                launchApp(context, app)
+                                                if (item.isFolder) {
+                                                    openFolderId = item.id
+                                                } else if (app != null) {
+                                                    launchApp(context, app)
+                                                }
                                             }
                                         }
                                     }
@@ -340,7 +346,11 @@ fun HomeIconLayer(
                                                 if (didMove) movingId = null
                                             }
                                             if (!menuShown && !didMove && movingId != item.id && resizingId == null) {
-                                                launchApp(context, app)
+                                                if (item.isFolder) {
+                                                    openFolderId = item.id
+                                                } else if (app != null) {
+                                                    launchApp(context, app)
+                                                }
                                             }
                                         }
                                     }
@@ -355,7 +365,7 @@ fun HomeIconLayer(
                         }
                     }
                 }
-                if (showMenu && app != null && resizingId != item.id) {
+                if (showMenu && (app != null || item.isFolder) && resizingId != item.id) {
                     val isTopRow = item.row == 0
                     Column(
                         Modifier
@@ -440,6 +450,47 @@ fun HomeIconLayer(
                     }
                 }
             }
+        }
+       }
+
+    // Folder popup
+    openFolderId?.let { fid ->
+        val folderItem = items.firstOrNull { it.id == fid && it.isFolder }
+        if (folderItem != null) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.5f))
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                        onClick = { openFolderId = null }
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    Modifier
+                        .padding(24.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color(0xFF1A1D2B))
+                        .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(16.dp))
+                        .padding(16.dp)
+                ) {
+                    Text(
+                        text = folderItem.folderName,
+                        color = Color.White,
+                        fontSize = 18.sp,
+                    )
+                    Text(
+                        text = "Folder: " + folderItem.folderPackages.size + " apps (tap outside to close)",
+                        color = Color.White.copy(alpha = 0.7f),
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
+        } else {
+            openFolderId = null
         }
     }
 }

@@ -285,8 +285,10 @@ fun NoriLauncherRoot(
                                     val arr = JSONArray(raw)
                                     val items = (0 until arr.length()).mapNotNull { i: Int ->
                                         val obj = arr.optJSONObject(i) ?: return@mapNotNull null
-                                        val pkg = obj.optString("packageName")
-                                        if (pkg.isBlank()) return@mapNotNull null
+                                        val isFolder = obj.optBoolean("isFolder", false)
+                                        val pkg = obj.optString("packageName", "")
+                                        if (!isFolder && pkg.isBlank()) return@mapNotNull null
+                                        val folderPkgs = obj.optJSONArray("folderPackages")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: emptyList()
                                         HomeIconItem(
                                             id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
                                             packageName = pkg,
@@ -294,6 +296,9 @@ fun NoriLauncherRoot(
                                             row = obj.optInt("row", 0),
                                             width = obj.optInt("width", 1),
                                             height = obj.optInt("height", 1),
+                                            isFolder = isFolder,
+                                            folderName = obj.optString("folderName", "Folder"),
+                                            folderPackages = folderPkgs,
                                         ).clamped()
                                     }
                                     homeIconStore.save(items)

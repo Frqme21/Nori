@@ -23,6 +23,9 @@ data class HomeIconItem(
     val row: Int,
     val width: Int = 1,
     val height: Int = 1,
+    val isFolder: Boolean = false,
+    val folderName: String = "Folder",
+    val folderPackages: List<String> = emptyList(),
 )
 
 fun HomeIconItem.clamped(): HomeIconItem = copy(
@@ -73,8 +76,12 @@ class HomeIconStore(context: Context) {
             val array = JSONArray(raw)
             (0 until array.length()).mapNotNull { index ->
                 val obj = array.optJSONObject(index) ?: return@mapNotNull null
-                val pkg = obj.optString("packageName")
-                if (pkg.isBlank()) return@mapNotNull null
+                val isFolder = obj.optBoolean("isFolder", false)
+                val pkg = obj.optString("packageName", "")
+                if (!isFolder && pkg.isBlank()) return@mapNotNull null
+                val folderPkgs = obj.optJSONArray("folderPackages")?.let { arr ->
+                    (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+                } ?: emptyList()
                 HomeIconItem(
                     id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
                     packageName = pkg,
@@ -82,6 +89,9 @@ class HomeIconStore(context: Context) {
                     row = obj.optInt("row", 0),
                     width = obj.optInt("width", 1),
                     height = obj.optInt("height", 1),
+                    isFolder = isFolder,
+                    folderName = obj.optString("folderName", "Folder"),
+                    folderPackages = folderPkgs,
                 ).clamped()
             }
         }.getOrDefault(emptyList())
@@ -91,15 +101,19 @@ class HomeIconStore(context: Context) {
         val next = items.map { it.clamped() }
         val array = JSONArray()
         next.forEach { item ->
-            array.put(
-                JSONObject()
-                    .put("id", item.id)
-                    .put("packageName", item.packageName)
-                    .put("column", item.column)
-                    .put("row", item.row)
-                    .put("width", item.width)
-                    .put("height", item.height),
-            )
+            val obj = JSONObject()
+                .put("id", item.id)
+                .put("packageName", item.packageName)
+                .put("column", item.column)
+                .put("row", item.row)
+                .put("width", item.width)
+                .put("height", item.height)
+                .put("isFolder", item.isFolder)
+            if (item.isFolder) {
+                obj.put("folderName", item.folderName)
+                obj.put("folderPackages", JSONArray(item.folderPackages))
+            }
+            array.put(obj)
         }
         prefs.edit().putString("items", array.toString()).apply()
         saved = next
