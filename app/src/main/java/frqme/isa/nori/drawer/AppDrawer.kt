@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -52,6 +53,8 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
+import frqme.isa.nori.settings.IconPackStyle
+import frqme.isa.nori.settings.iconFilter
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 
@@ -64,6 +67,7 @@ import kotlinx.coroutines.delay
 fun AppDrawer(
     apps: List<AppInfo>,
     accent: Color,
+    iconPack: IconPackStyle = IconPackStyle.SYSTEM,
     hazeState: HazeState,
     controller: DrawerController,
     onDismiss: () -> Unit,
@@ -307,6 +311,7 @@ fun AppDrawer(
                                 AppTile(
                                     app = app,
                                     enabled = ready,
+                                    tint = iconFilter(iconPack, accent),
                                     modifier = Modifier.weight(1f),
                                     onClick = { launchApp(context, app) },
                                 )
@@ -346,6 +351,7 @@ private fun SearchGlyph(color: Color) {
 private fun AppTile(
     app: AppInfo,
     enabled: Boolean,
+    tint: ColorFilter? = null,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
@@ -356,6 +362,7 @@ private fun AppTile(
         Image(
             bitmap = app.icon,
             contentDescription = null,
+            colorFilter = tint,
             modifier = Modifier.size(52.dp),
         )
         Spacer(Modifier.height(7.dp))

@@ -1,0 +1,249 @@
+package frqme.isa.nori.ui.settings
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import frqme.isa.nori.R
+import frqme.isa.nori.wallpaper.WallpaperPreset
+import frqme.isa.nori.wallpaper.WallpaperPreview
+
+/** Grid-style manager for the wallpapers that appear in the selector belt. */
+@Composable
+fun WallpaperManagerScreen(
+    presets: List<WallpaperPreset>,
+    activeId: String,
+    hiddenIds: Set<String>,
+    hazeState: HazeState,
+    onBack: () -> Unit,
+    onSelect: (String) -> Unit,
+    onToggleHidden: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .hazeEffect(
+                    state = hazeState,
+                    style = HazeStyle(
+                        backgroundColor = Color.Transparent,
+                        tint = HazeTint(Color(0xFF070B14).copy(alpha = 0.52f)),
+                        blurRadius = 24.dp,
+                        noiseFactor = 0f,
+                    ),
+                ),
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF0A0E17).copy(alpha = 0.3f),
+                            Color(0xFF05070C).copy(alpha = 0.62f),
+                        ),
+                    ),
+                ),
+        )
+
+        LazyColumn(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            item {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 18.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.1f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                            .clickable(onClick = onBack),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_rail_back),
+                            contentDescription = "Back",
+                            colorFilter = ColorFilter.tint(Color.White),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text(
+                            text = "Wallpapers",
+                            color = Color.White,
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "Visible wallpapers appear in the belt",
+                            color = Color.White.copy(alpha = 0.48f),
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
+            }
+
+            items(items = presets, key = { it.id }) { preset ->
+                WallpaperCard(
+                    preset = preset,
+                    active = preset.id == activeId,
+                    hidden = preset.id in hiddenIds,
+                    onSelect = { onSelect(preset.id) },
+                    onToggleHidden = { onToggleHidden(preset.id) },
+                )
+            }
+
+            item { Spacer(Modifier.height(28.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun WallpaperCard(
+    preset: WallpaperPreset,
+    active: Boolean,
+    hidden: Boolean,
+    onSelect: () -> Unit,
+    onToggleHidden: () -> Unit,
+) {
+    val shape = RoundedCornerShape(24.dp)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color(0xFF1B2233).copy(alpha = 0.46f),
+                        Color(0xFF0B101B).copy(alpha = 0.38f),
+                    ),
+                ),
+            )
+            .border(0.75.dp, Color.White.copy(alpha = if (active) 0.32f else 0.14f), shape)
+            .padding(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(width = 104.dp, height = 72.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .border(0.5.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(16.dp)),
+            ) {
+                WallpaperPreview(
+                    source = preset.source,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = preset.name,
+                    color = Color.White.copy(alpha = 0.94f),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    text = when {
+                        active -> "Active wallpaper"
+                        hidden -> "Hidden from belt"
+                        else -> "Available in belt"
+                    },
+                    color = Color.White.copy(alpha = 0.5f),
+                    fontSize = 12.sp,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(13.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ManagerPill(
+                label = if (active) "Active" else "Use",
+                filled = !active,
+                modifier = Modifier.weight(1f),
+                onClick = onSelect,
+            )
+            ManagerPill(
+                label = if (hidden) "Show" else "Hide",
+                filled = false,
+                modifier = Modifier.weight(1f),
+                onClick = onToggleHidden,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ManagerPill(
+    label: String,
+    filled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(
+                if (filled) Color.White.copy(alpha = 0.9f)
+                else Color.White.copy(alpha = 0.08f),
+            )
+            .border(
+                0.75.dp,
+                Color.White.copy(alpha = if (filled) 0.9f else 0.14f),
+                RoundedCornerShape(50),
+            )
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = if (filled) Color(0xFF0F172A) else Color.White.copy(alpha = 0.76f),
+            fontSize = 13.sp,
+        )
+    }
+}

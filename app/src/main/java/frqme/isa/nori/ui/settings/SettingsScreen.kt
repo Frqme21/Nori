@@ -1,0 +1,389 @@
+package frqme.isa.nori.ui.settings
+
+import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.hazeEffect
+import frqme.isa.nori.R
+import frqme.isa.nori.belt.TiltDirection
+import frqme.isa.nori.settings.IconPackStyle
+import frqme.isa.nori.settings.LauncherSettings
+import kotlin.math.roundToInt
+
+/** Minimal Settings surface using the same glass language as the dock/editor. */
+@Composable
+fun SettingsScreen(
+    settings: LauncherSettings,
+    hazeState: HazeState,
+    onBack: () -> Unit,
+    onBeltSideToggle: () -> Unit,
+    onDockVisibleToggle: () -> Unit,
+    onIconPackChange: (IconPackStyle) -> Unit,
+    onOpenDockEditor: () -> Unit,
+    onOpenWallpaperManager: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .hazeEffect(
+                    state = hazeState,
+                    style = HazeStyle(
+                        backgroundColor = Color.Transparent,
+                        tint = HazeTint(Color(0xFF070B14).copy(alpha = 0.5f)),
+                        blurRadius = 24.dp,
+                        noiseFactor = 0f,
+                    ),
+                ),
+        )
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF0A0E17).copy(alpha = 0.34f),
+                            Color(0xFF05070C).copy(alpha = 0.62f),
+                        ),
+                    ),
+                ),
+        )
+
+        LazyColumn(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            item {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 18.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.1f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.18f), CircleShape)
+                            .clickable(onClick = onBack),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_rail_back),
+                            contentDescription = "Back",
+                            colorFilter = ColorFilter.tint(Color.White),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text(
+                            text = "Settings",
+                            color = Color.White,
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "Make Nori yours",
+                            color = Color.White.copy(alpha = 0.48f),
+                            fontSize = 12.sp,
+                        )
+                    }
+                }
+            }
+
+            item {
+                SettingsSection(title = "Appearance") {
+                    SettingsToggleRow(
+                        icon = R.drawable.ic_rail_flip,
+                        title = "Belt side",
+                        subtitle = if (settings.beltSide == TiltDirection.RIGHT) {
+                            "Right · leaning left"
+                        } else {
+                            "Left · leaning right"
+                        },
+                        checked = settings.beltSide == TiltDirection.LEFT,
+                        onToggle = onBeltSideToggle,
+                    )
+                    SettingsDivider()
+                    SettingsActionRow(
+                        icon = R.drawable.ic_rail_wallpaper,
+                        title = "Wallpaper manager",
+                        subtitle = "Choose and manage selector wallpapers",
+                        onClick = onOpenWallpaperManager,
+                    )
+                    SettingsDivider()
+                    Text(
+                        text = "Icon pack",
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(start = 42.dp, top = 4.dp, bottom = 8.dp),
+                    )
+                    Row(
+                        Modifier.padding(start = 42.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        IconPackStyle.entries.forEach { pack ->
+                            GlassChip(
+                                label = pack.label,
+                                active = settings.iconPack == pack,
+                                onClick = { onIconPackChange(pack) },
+                            )
+                        }
+                    }
+                }
+            }
+
+            item {
+                SettingsSection(title = "Dock") {
+                    SettingsToggleRow(
+                        icon = R.drawable.ic_rail_dock,
+                        title = "Show dock",
+                        subtitle = "Frosted app dock on the home screen",
+                        checked = settings.dockVisible,
+                        onToggle = onDockVisibleToggle,
+                    )
+                    SettingsDivider()
+                    SettingsActionRow(
+                        icon = R.drawable.ic_rail_settings,
+                        title = "Customize dock",
+                        subtitle = "Apps, glass, blur and corner style",
+                        onClick = onOpenDockEditor,
+                    )
+                }
+            }
+
+            item {
+                SettingsSection(title = "About") {
+                    SettingsActionRow(
+                        icon = R.drawable.ic_rail_info,
+                        title = "Nori",
+                        subtitle = "Launcher · version 1.0",
+                        onClick = {},
+                    )
+                }
+            }
+
+            item { Spacer(Modifier.height(28.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun SettingsSection(
+    title: String,
+    content: @Composable () -> Unit,
+) {
+    Column {
+        Text(
+            text = title,
+            color = Color.White.copy(alpha = 0.52f),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
+        )
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF1B2233).copy(alpha = 0.46f),
+                            Color(0xFF0B101B).copy(alpha = 0.38f),
+                        ),
+                    ),
+                )
+                .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    @DrawableRes icon: Int,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onToggle: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SettingsIcon(icon)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(text = title, color = Color.White.copy(alpha = 0.92f), fontSize = 15.sp)
+            Text(text = subtitle, color = Color.White.copy(alpha = 0.46f), fontSize = 11.sp)
+        }
+        Spacer(Modifier.width(10.dp))
+        GlassToggle(checked = checked, onToggle = onToggle)
+    }
+}
+
+@Composable
+private fun SettingsActionRow(
+    @DrawableRes icon: Int,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SettingsIcon(icon)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(text = title, color = Color.White.copy(alpha = 0.92f), fontSize = 15.sp)
+            Text(text = subtitle, color = Color.White.copy(alpha = 0.46f), fontSize = 11.sp)
+        }
+        Image(
+            painter = painterResource(R.drawable.ic_rail_chevron),
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.4f)),
+            modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
+@Composable
+private fun SettingsIcon(@DrawableRes icon: Int) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.White.copy(alpha = 0.08f))
+            .border(0.5.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            painter = painterResource(icon),
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.86f)),
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun GlassToggle(
+    checked: Boolean,
+    onToggle: () -> Unit,
+) {
+    val progress by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        label = "glass-toggle",
+    )
+    Box(
+        modifier = Modifier
+            .width(50.dp)
+            .height(29.dp)
+            .clip(CircleShape)
+            .background(
+                if (checked) Color(0xFFA7F3D0).copy(alpha = 0.85f)
+                else Color.White.copy(alpha = 0.14f),
+            )
+            .border(0.75.dp, Color.White.copy(alpha = 0.2f), CircleShape)
+            .clickable(onClick = onToggle),
+    ) {
+        Box(
+            Modifier
+                .offset { IntOffset((progress * 21f).roundToInt(), 0) }
+                .padding(3.dp)
+                .size(23.dp)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = 0.92f)),
+        )
+    }
+}
+
+@Composable
+private fun GlassChip(
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(
+                if (active) Color.White.copy(alpha = 0.9f)
+                else Color.White.copy(alpha = 0.08f),
+            )
+            .border(
+                0.75.dp,
+                Color.White.copy(alpha = if (active) 0.9f else 0.14f),
+                RoundedCornerShape(50),
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        Text(
+            text = label,
+            color = if (active) Color(0xFF0F172A) else Color.White.copy(alpha = 0.72f),
+            fontSize = 12.sp,
+        )
+    }
+}
+
+@Composable
+private fun SettingsDivider() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(0.5.dp)
+            .background(Color.White.copy(alpha = 0.08f)),
+    )
+}

@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -39,6 +40,8 @@ import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import frqme.isa.nori.drawer.AppInfo
 import frqme.isa.nori.drawer.launchApp
+import frqme.isa.nori.settings.IconPackStyle
+import frqme.isa.nori.settings.iconFilter
 import frqme.isa.nori.wallpaper.WallpaperPreset
 import kotlin.math.roundToInt
 
@@ -56,6 +59,8 @@ fun HomeDock(
     settings: DockSettings,
     preset: WallpaperPreset,
     hazeState: HazeState,
+    iconPack: IconPackStyle = IconPackStyle.SYSTEM,
+    accent: Color = Color.White,
     modifier: Modifier = Modifier,
     onBounds: (Rect) -> Unit = {},
     onEditRequest: () -> Unit = {},
@@ -68,6 +73,8 @@ fun HomeDock(
         hazeState = hazeState,
         blurRadius = settings.blur,
         editing = false,
+        iconPack = iconPack,
+        accent = accent,
         modifier = modifier,
         onBounds = onBounds,
         onAppClick = { _, app -> launchApp(context, app) },
@@ -87,6 +94,8 @@ fun GlassDockPill(
     preset: WallpaperPreset? = null,
     hazeState: HazeState,
     blurRadius: Float = 0f,
+    iconPack: IconPackStyle = IconPackStyle.SYSTEM,
+    accent: Color = Color.White,
     modifier: Modifier = Modifier,
     onBounds: (Rect) -> Unit = {},
     onAppClick: (Int, AppInfo) -> Unit = { _, _ -> },
@@ -96,6 +105,7 @@ fun GlassDockPill(
 ) {
     val density = LocalDensity.current
     val shape = RoundedCornerShape(settings.radius.dp)
+    val iconTint: ColorFilter? = iconFilter(iconPack, accent)
     var draggingIndex by remember { mutableIntStateOf(-1) }
     val pitchPx = with(density) { (44.dp + 14.dp).toPx() }
 
@@ -199,6 +209,7 @@ fun GlassDockPill(
                         Image(
                             bitmap = app.icon,
                             contentDescription = app.label,
+                            colorFilter = iconTint,
                             modifier = Modifier.size(44.dp),
                         )
                         if (editing) {

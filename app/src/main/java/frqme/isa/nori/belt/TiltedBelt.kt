@@ -44,7 +44,8 @@ fun TiltedBelt(
     onActiveIndexChange: (Int) -> Unit,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    tilt: TiltDirection = TiltDirection.RIGHT,
+    /** Animated side value: +1 belt right, -1 belt left. */
+    side: () -> Float = { TiltDirection.RIGHT.cardSide },
 ) {
     val density = LocalDensity.current
     val view = LocalView.current
@@ -70,11 +71,7 @@ fun TiltedBelt(
     ) {
         val centerY = with(density) { maxHeight.toPx() } / 2f
         val widthPx = with(density) { maxWidth.toPx() }
-        val cardX = if (tilt.cardSide > 0f) {
-            widthPx - cardWidth - edgeMargin
-        } else {
-            edgeMargin
-        }
+        val base = TiltDirection.RIGHT
 
         presets.forEachIndexed { index, preset ->
             BeltCard(
@@ -84,6 +81,8 @@ fun TiltedBelt(
                 modifier = Modifier
                     .offset {
                         val dy = index * cardSpacing + offset.value
+                        val rightBelt = (side().coerceIn(-1f, 1f) + 1f) / 2f
+                        val cardX = edgeMargin + rightBelt * (widthPx - cardWidth - edgeMargin * 2f)
                         IntOffset(
                             x = cardX.roundToInt(),
                             y = (centerY + dy - cardHeight / 2f).roundToInt(),
@@ -96,8 +95,8 @@ fun TiltedBelt(
                         scaleX = scale
                         scaleY = scale
                         alpha = (1f - distance * 0.48f).coerceIn(0f, 1f)
-                        rotationZ = tilt.cardRotationZ
-                        rotationY = tilt.cardRotationY
+                        rotationZ = base.cardRotationZ * side()
+                        rotationY = base.cardRotationY * side()
                         cameraDistance = 14f * density.density
                     }
                     .width(244.dp)

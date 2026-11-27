@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import frqme.isa.nori.belt.BeltPhase
+import frqme.isa.nori.belt.BeltRail
 import frqme.isa.nori.belt.SelectionRipple
 import frqme.isa.nori.belt.TiltDirection
 import frqme.isa.nori.belt.TiltedBelt
@@ -41,10 +43,13 @@ import frqme.isa.nori.drawer.AppDrawer
 import frqme.isa.nori.drawer.DrawerPhase
 import frqme.isa.nori.drawer.rememberDrawerController
 import frqme.isa.nori.drawer.rememberInstalledApps
+import frqme.isa.nori.settings.rememberLauncherSettingsStore
 import frqme.isa.nori.ui.home.DockEditOverlay
 import frqme.isa.nori.ui.home.HomeDock
 import frqme.isa.nori.ui.home.RiceClock
 import frqme.isa.nori.ui.home.rememberDockSettingsStore
+import frqme.isa.nori.ui.settings.SettingsScreen
+import frqme.isa.nori.ui.settings.WallpaperManagerScreen
 import frqme.isa.nori.wallpaper.PaletteExtractor
 import frqme.isa.nori.wallpaper.WallpaperCanvas
 import frqme.isa.nori.wallpaper.seedPresets
@@ -69,6 +74,12 @@ fun NoriLauncherRoot(
     val density = LocalDensity.current
 
     val presets = remember { seedPresets() }
+    val settingsStore = rememberLauncherSettingsStore()
+    val settings = settingsStore.saved
+    val visiblePresets = remember(presets, settings.hiddenWallpaperIds) {
+        val visible = presets.filter { it.id !in settings.hiddenWallpaperIds }
+        visible.ifEmpty { presets }
+    }
     val controller = rememberBeltController()
     val drawerController = rememberDrawerController()
     val dockStore = rememberDockSettingsStore()
@@ -77,7 +88,40 @@ fun NoriLauncherRoot(
     val drawerIconPx = with(density) { 52.dp.toPx().toInt().coerceAtLeast(1) }
     val apps = rememberInstalledApps(drawerIconPx)
 
-    var activeIndex by remember { mutableIntStateOf(0) }
+    val activePreset = presets.firstOrNull { it.id == settings.activeWallpaperId }
+        ?: presets.first()
+    val activeIndex = presets.indexOfFirst { it.id == activePreset.id }
+    val activeVisibleIndex = visiblePresets
+        .indexOfFirst { it.id == activePreset.id }
+        .coerceAtLeast(0)
+
+    fun setActiveWallpaper(index: Int) {
+        val safe = index.coerceIn(0, presets.lastIndex)
+        settingsStore.save(settingsStore.saved.copy(activeWallpaperId = presets[safe].id))
+    }
+
+    fun setActiveWallpaper(id: String) {
+        val preset = presets.firstOrNull { it.id == id } ?: return
+        settingsStore.save(
+            settingsStore.saved.copy(
+                activeWallpaperId = preset.id,
+                hiddenWallpaperIds = settingsStore.saved.hiddenWallpaperIds - preset.id,
+            ),
+        )
+    }
+
+    fun setWallpaperHidden(id: String, hidden: Boolean) {
+        val current = settingsStore.saved
+        val nextHidden = if (hidden) current.hiddenWallpaperIds + id else current.hiddenWallpaperIds - id
+        val remaining = presets.filter { it.id !in nextHidden }
+        if (remaining.isEmpty()) return
+        var next = current.copy(hiddenWallpaperIds = nextHidden)
+        if (hidden && id == current.activeWallpaperId) {
+            next = next.copy(activeWallpaperId = remaining.first().id)
+        }
+        settingsStore.save(next)
+    }
+
     // Dock editor: work on a draft so Cancel can restore everything, including
     // the wallpaper previewed while Customize is open.
     var dockEditing by remember { mutableStateOf(false) }
@@ -98,7 +142,7 @@ fun NoriLauncherRoot(
     }
 
     fun cancelDockEdit() {
-        activeIndex = dockOriginalWallpaper.coerceIn(0, presets.lastIndex)
+        setActiveWallpaper(dockOriginalWallpaper.coerceIn(0, presets.lastIndex))
         dockEditing = false
     }
 
@@ -106,11 +150,43 @@ fun NoriLauncherRoot(
         dockStore.save(dockDraft.copy(wallpaperIndex = activeIndex))
         dockEditing = false
     }
+
+    // Overlay navigation. The belt is closed first so its full-screen gesture
+    // layer never competes with a settings sheet.
+    var settingsOpen by remember { mutableStateOf(false) }
+    var wallpaperManagerOpen by remember { mutableStateOf(false) }
+    var wallpaperReturnsToSettings by remember { mutableStateOf(false) }
+
+    fun openSettings() {
+        controller.close()
+        settingsOpen = true
+        wallpaperManagerOpen = false
+    }
+
+    fun openWallpaperManager(fromSettings: Boolean) {
+        controller.close()
+        settingsOpen = false
+        wallpaperManagerOpen = true
+        wallpaperReturnsToSettings = fromSettings
+    }
+
+    fun flipBeltSide() {
+        val next = if (settingsStore.saved.beltSide == TiltDirection.RIGHT) {
+            TiltDirection.LEFT
+        } else {
+            TiltDirection.RIGHT
+        }
+        settingsStore.save(settingsStore.saved.copy(beltSide = next))
+    }
+
+    val sideAnim = animateFloatAsState(
+        targetValue = if (settings.beltSide == TiltDirection.RIGHT) 1f else -1f,
+        animationSpec = spring(stiffness = Spring.StiffnessLow, dampingRatio = 0.78f),
+        label = "belt-side",
+    )
+
     var rippleTrigger by remember { mutableIntStateOf(0) }
     var rippleColor by remember { mutableStateOf(Color.White) }
-    val activePreset = presets[activeIndex]
-    // Flip to TiltDirection.LEFT here when a settings toggle is added.
-    val tilt = TiltDirection.RIGHT
 
     val palette by produceState(initialValue = emptyList<Int>(), key1 = context, key2 = activePreset) {
         value = withContext(Dispatchers.Default) {
@@ -130,9 +206,21 @@ fun NoriLauncherRoot(
     // gesture block never captures a stale null rectangle.
     val dockBounds = remember { mutableStateOf<Rect?>(null) }
 
-    BackHandler(enabled = dockEditing) { cancelDockEdit() }
+    BackHandler(enabled = dockEditing || settingsOpen || wallpaperManagerOpen) {
+        when {
+            dockEditing -> cancelDockEdit()
+            wallpaperManagerOpen -> {
+                wallpaperManagerOpen = false
+                if (wallpaperReturnsToSettings) settingsOpen = true
+            }
+            settingsOpen -> settingsOpen = false
+        }
+    }
 
-    PredictiveBackHandler(enabled = controller.phase != BeltPhase.CLOSED) { events ->
+    PredictiveBackHandler(
+        enabled = controller.phase != BeltPhase.CLOSED &&
+            !settingsOpen && !wallpaperManagerOpen && !dockEditing,
+    ) { events ->
         try {
             events.collect { event ->
                 beltBackActive.value = true
@@ -146,7 +234,10 @@ fun NoriLauncherRoot(
         }
     }
 
-    PredictiveBackHandler(enabled = drawerController.phase != DrawerPhase.CLOSED) { events ->
+    PredictiveBackHandler(
+        enabled = drawerController.phase != DrawerPhase.CLOSED &&
+            !settingsOpen && !wallpaperManagerOpen && !dockEditing,
+    ) { events ->
         try {
             events.collect { event ->
                 drawerBackActive.value = true
@@ -161,6 +252,10 @@ fun NoriLauncherRoot(
     }
 
     val screenHeightPx = context.resources.displayMetrics.heightPixels.toFloat()
+
+    LaunchedEffect(settings.dockVisible) {
+        if (!settings.dockVisible) dockBounds.value = null
+    }
 
     Box(modifier.fillMaxSize()) {
         Box(
@@ -198,7 +293,9 @@ fun NoriLauncherRoot(
 
         // One full-screen surface: long-press opens the belt, vertical drag
         // opens the drawer from anywhere on the home screen.
-        if (controller.phase == BeltPhase.CLOSED && !dockEditing) {
+        if (controller.phase == BeltPhase.CLOSED &&
+            !dockEditing && !settingsOpen && !wallpaperManagerOpen
+        ) {
             Box(
                 Modifier
                     .fillMaxSize()
@@ -360,8 +457,8 @@ fun NoriLauncherRoot(
                     val scale = (1f - 0.25f * t) * (1f - 0.08f * e)
                     scaleX = scale
                     scaleY = scale
-                    rotationZ = tilt.homeRotationZ * t
-                    rotationY = tilt.homeRotationY * t
+                    rotationZ = TiltDirection.RIGHT.homeRotationZ * sideAnim.value * t
+                    rotationY = TiltDirection.RIGHT.homeRotationY * sideAnim.value * t
                     cameraDistance = 16f * density.density
                     // No drawer dim: the frosted sheet supplies its own tint.
                     // Dock edit mode replaces the home layer with its overlay.
@@ -385,38 +482,61 @@ fun NoriLauncherRoot(
                     .background(Color.White),
             )
 
-            HomeDock(
-                apps = apps,
-                settings = activeDockSettings,
-                preset = activePreset,
-                hazeState = hazeState,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 16.dp),
-                onBounds = { dockBounds.value = it },
-                onEditRequest = { beginDockEdit() },
-            )
+            if (settings.dockVisible) {
+                HomeDock(
+                    apps = apps,
+                    settings = activeDockSettings,
+                    preset = activePreset,
+                    hazeState = hazeState,
+                    iconPack = settings.iconPack,
+                    accent = accent,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = 16.dp),
+                    onBounds = { dockBounds.value = it },
+                    onEditRequest = { beginDockEdit() },
+                )
+            }
         }
 
         // Compose by phase, not by progress: a stale progress value must never
         // leave an invisible full-screen touch layer behind.
         if (controller.phase != BeltPhase.CLOSED) {
             TiltedBelt(
-                presets = presets,
-                activeIndex = activeIndex,
+                presets = visiblePresets,
+                activeIndex = activeVisibleIndex,
                 accent = accent,
-                onActiveIndexChange = { activeIndex = it },
+                onActiveIndexChange = { index ->
+                    val safe = index.coerceIn(0, visiblePresets.lastIndex)
+                    val id = visiblePresets[safe].id
+                    presets.indexOfFirst { it.id == id }
+                        .takeIf { it >= 0 }
+                        ?.let { setActiveWallpaper(it) }
+                },
                 onSelect = { index ->
+                    val safe = index.coerceIn(0, visiblePresets.lastIndex)
+                    val id = visiblePresets[safe].id
                     rippleColor = palette.firstOrNull()?.let { Color(it) } ?: accent
                     rippleTrigger += 1
-                    activeIndex = index
+                    setActiveWallpaper(id)
                     controller.close()
                 },
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { alpha = controller.progress.value },
-                tilt = tilt,
+                side = { sideAnim.value },
+            )
+
+            BeltRail(
+                hazeState = hazeState,
+                side = { sideAnim.value },
+                progress = { controller.progress.value },
+                accent = accent,
+                onSettings = { openSettings() },
+                onFlip = { flipBeltSide() },
+                onWallpapers = { openWallpaperManager(fromSettings = false) },
+                modifier = Modifier.fillMaxSize(),
             )
         }
 
@@ -426,6 +546,7 @@ fun NoriLauncherRoot(
             AppDrawer(
                 apps = apps,
                 accent = accent,
+                iconPack = settings.iconPack,
                 hazeState = hazeState,
                 controller = drawerController,
                 onDismiss = { drawerController.close() },
@@ -447,9 +568,48 @@ fun NoriLauncherRoot(
                 onSave = { saveDockEdit() },
                 onCancel = { cancelDockEdit() },
                 onWallpaperPreview = { index ->
-                    activeIndex = index.coerceIn(0, presets.lastIndex)
+                    setActiveWallpaper(index.coerceIn(0, presets.lastIndex))
                 },
                 editProgress = { editProgress },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        if (settingsOpen) {
+            SettingsScreen(
+                settings = settings,
+                hazeState = hazeState,
+                onBack = { settingsOpen = false },
+                onBeltSideToggle = { flipBeltSide() },
+                onDockVisibleToggle = {
+                    settingsStore.save(settingsStore.saved.copy(dockVisible = !settings.dockVisible))
+                },
+                onIconPackChange = { pack ->
+                    settingsStore.save(settingsStore.saved.copy(iconPack = pack))
+                },
+                onOpenDockEditor = {
+                    settingsOpen = false
+                    beginDockEdit()
+                },
+                onOpenWallpaperManager = { openWallpaperManager(fromSettings = true) },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        if (wallpaperManagerOpen) {
+            WallpaperManagerScreen(
+                presets = presets,
+                activeId = activePreset.id,
+                hiddenIds = settings.hiddenWallpaperIds,
+                hazeState = hazeState,
+                onBack = {
+                    wallpaperManagerOpen = false
+                    if (wallpaperReturnsToSettings) settingsOpen = true
+                },
+                onSelect = { id -> setActiveWallpaper(id) },
+                onToggleHidden = { id ->
+                    setWallpaperHidden(id, id !in settingsStore.saved.hiddenWallpaperIds)
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         }
