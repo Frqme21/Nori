@@ -31,6 +31,7 @@ data class LauncherSettings(
     val homeIconsEnabled: Boolean = false,
     /** Default home icon size in dp (used for home screen icons). */
     val homeIconSize: Float = 48f,
+    val swipeDownNotifications: Boolean = true,
 )
 
 class LauncherSettingsStore(context: Context) {
@@ -61,6 +62,7 @@ class LauncherSettingsStore(context: Context) {
                 ?: emptySet(),
             homeIconsEnabled = prefs.getBoolean("homeIconsEnabled", false),
             homeIconSize = prefs.getFloat("homeIconSize", 48f).coerceIn(28f, 80f),
+            swipeDownNotifications = prefs.getBoolean("swipeDownNotifications", true),
         )
     }
 
@@ -75,6 +77,7 @@ class LauncherSettingsStore(context: Context) {
             .putString("hiddenWallpaperIds", settings.hiddenWallpaperIds.joinToString(","))
             .putBoolean("homeIconsEnabled", settings.homeIconsEnabled)
             .putFloat("homeIconSize", settings.homeIconSize.coerceIn(28f, 80f))
+            .putBoolean("swipeDownNotifications", settings.swipeDownNotifications)
             .apply()
         saved = settings
     }

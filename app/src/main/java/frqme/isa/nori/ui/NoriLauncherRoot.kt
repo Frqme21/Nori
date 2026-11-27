@@ -118,6 +118,15 @@ import kotlin.math.abs
  * the Phase 1 wallpaper canvas; later phases slot the home grid and drawer
  * into the same transformable layer.
  */
+private fun expandNotificationsPanel(context: android.content.Context) {
+    runCatching {
+        val service = context.getSystemService("statusbar")
+        val cls = Class.forName("android.app.StatusBarManager")
+        val method = cls.getMethod("expandNotificationsPanel")
+        method.invoke(service)
+    }
+}
+
 @Composable
 fun NoriLauncherRoot(
     modifier: Modifier = Modifier,
@@ -535,23 +544,34 @@ fun NoriLauncherRoot(
                                         }
                                     }
 
+                                    var notificationExpanded = false
                                     while (true) {
                                         val event = awaitPointerEvent()
                                         val change = event.changes.firstOrNull { it.id == down.id }
                                             ?: break
                                         val y = change.position.y
                                         val dy = y - lastY
+                                        val totalDy = y - down.position.y
+                                        val totalDx = abs(x - down.position.x)
 
-                                        if (!moved && abs(dy) > touchSlop) {
+                                        if (!moved && abs(totalDy) > touchSlop && abs(totalDy) > totalDx) {
                                             moved = true
                                             longPressJob.cancel()
+                                            // Swipe down from empty home area => expand notifications
+                                            if (totalDy > 0f && settings.swipeDownNotifications) {
+                                                expandNotificationsPanel(context)
+                                                notificationExpanded = true
+                                                change.consume()
+                                                break
+                                            }
                                         }
 
                                         val drawerClosed =
                                             drawerController.phase == DrawerPhase.CLOSED
                                         val reopeningWhileClosing =
                                             drawerController.phase == DrawerPhase.CLOSING && dy < 0f
-                                        if (moved && !longPressFired &&
+                                        // Only treat as drawer drag on upward swipes (totalDy < 0) after moved
+                                        if (moved && !notificationExpanded && totalDy < 0f && !longPressFired &&
                                             controller.phase == BeltPhase.CLOSED &&
                                             (drawerClosed || reopeningWhileClosing)
                                         ) {
@@ -569,9 +589,6 @@ fun NoriLauncherRoot(
                                             lastTime = now
                                             velocity = (-dy / dt) * 1000f
                                             totalDrag += -dy
-                                            // No velocity boost in the visual
-                                            // scrub: the sheet tracks the finger
-                                            // exactly so a reversal can cancel.
                                             currentProgress =
                                                 (totalDrag / dragSpanPx).coerceIn(0f, 1f)
                                             if (currentProgress > peakProgress) {
@@ -586,22 +603,14 @@ fun NoriLauncherRoot(
                                     }
 
                                     longPressJob.cancel()
+                                    if (notificationExpanded) continue
                                     if (!moved && !longPressFired && !dragging &&
                                         down.position.y >= screenHeightPx * 0.78f
                                     ) {
-                                        // The bottom handle is above the system
-                                        // gesture zone; tapping it is the
-                                        // reliable reopen path after close.
                                         drawerController.open()
                                     }
                                     if (dragging && drawerController.phase != DrawerPhase.CLOSED) {
-                                        // A deliberate slide back down cancels
-                                        // the open even when net travel is
-                                        // still above zero.
                                         val retreat = peakProgress - currentProgress
-                                        // Boost only the settle decision, never
-                                        // the live scrub, so quick flicks open
-                                        // but mid-pull reversals still cancel.
                                         val flickBoost =
                                             (velocity / 5000f).coerceIn(0f, 0.28f)
                                         val settleProgress =
@@ -1010,6 +1019,9 @@ fun NoriLauncherRoot(
                 onBeltSideToggle = { flipBeltSide() },
                 onHomeIconsToggle = {
                     settingsStore.save(settingsStore.saved.copy(homeIconsEnabled = !settings.homeIconsEnabled))
+                },
+                onSwipeDownNotificationsToggle = {
+                    settingsStore.save(settingsStore.saved.copy(swipeDownNotifications = !settings.swipeDownNotifications))
                 },
                 onDockVisibleToggle = {
                     settingsStore.save(settingsStore.saved.copy(dockVisible = !settings.dockVisible))

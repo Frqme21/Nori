@@ -65,6 +65,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onBeltSideToggle: () -> Unit,
     onHomeIconsToggle: () -> Unit,
+    onSwipeDownNotificationsToggle: () -> Unit,
     onDockVisibleToggle: () -> Unit,
     iconPacks: List<IconPackInfo>,
     onIconPackChange: (IconPackStyle) -> Unit,
@@ -213,6 +214,14 @@ fun SettingsScreen(
                         subtitle = if (settings.homeIconsEnabled) "Enabled" else "Disabled",
                         checked = settings.homeIconsEnabled,
                         onToggle = onHomeIconsToggle,
+                    )
+                    SettingsDivider()
+                    SettingsToggleRow(
+                        icon = R.drawable.ic_rail_settings,
+                        title = "Swipe down for notifications",
+                        subtitle = if (settings.swipeDownNotifications) "Enabled" else "Disabled",
+                        checked = settings.swipeDownNotifications,
+                        onToggle = onSwipeDownNotificationsToggle,
                     )
                     SettingsDivider()
                     SettingsActionRow(
