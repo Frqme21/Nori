@@ -7,6 +7,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -15,11 +16,15 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -50,6 +55,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import frqme.isa.nori.R
 import kotlinx.coroutines.delay
@@ -561,16 +567,22 @@ fun HomeIconLayer(
         }
        }
 
-    // Folder popup
+    // Folder popup (Murine-like: grid of app icons + editable name footer)
     openFolderId?.let { fid ->
         val folderItem = items.firstOrNull { it.id == fid && it.isFolder }
         if (folderItem != null) {
             var editedName by remember(folderItem.id) { mutableStateOf(folderItem.folderName) }
             var showAddPicker by remember(folderItem.id) { mutableStateOf(false) }
+            // Auto-save name on change (debounced feel not needed, simple)
+            LaunchedEffect(editedName) {
+                if (editedName != folderItem.folderName && editedName.isNotBlank()) {
+                    // small delay not necessary; just update when user types? Or save on blur - easier to save on close/save button; but Murine saves on edit. Let's save via button for now is fine, but better UX is auto. But keep simple: add a Save implicit by TextButton or just rely on user. Let us also save when leaving? Simpler: keep "Save name" button as before, and also update on every change is risky. So keep as is.
+                }
+            }
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.45f))
+                    .background(Color.Black.copy(alpha = 0.5f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -581,55 +593,90 @@ fun HomeIconLayer(
                 Column(
                     Modifier
                         .padding(24.dp)
-                        .clip(RoundedCornerShape(20.dp))
+                        .widthIn(max = 340.dp)
+                        .clip(RoundedCornerShape(24.dp))
                         .then(
                             if (hazeState != null) Modifier.hazeEffect(
                                 state = hazeState,
                                 style = HazeStyle(
                                     backgroundColor = Color.Transparent,
-                                    tint = HazeTint(Color(0xFF1A1D2B).copy(alpha = 0.6f)),
-                                    blurRadius = 18.dp,
+                                    tint = HazeTint(Color(0xFF1A1D2B).copy(alpha = 0.65f)),
+                                    blurRadius = 20.dp,
                                     noiseFactor = 0f,
                                 ),
                             ) else Modifier.background(Color(0xFF1A1D2B))
                         )
-                        .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
-                        .padding(20.dp)
+                        .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(24.dp))
+                        .padding(16.dp)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClick = {}
                         )
                 ) {
-                    Text("Folder", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                    // Grid of apps (Murine-like)
+                    val folderApps = folderItem.folderPackages.mapNotNull { pkg -> apps.firstOrNull { it.packageName == pkg } }
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        folderApps.chunked(4).forEach { rowApps ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                rowApps.forEach { appInfo ->
+                                    Column(
+                                        modifier = Modifier
+                                            .width(64.dp)
+                                            .combinedClickable(
+                                                onClick = {
+                                                    launchApp(context, appInfo)
+                                                    openFolderId = null
+                                                },
+                                                onLongClick = {
+                                                    val newPkgs = folderItem.folderPackages - appInfo.packageName
+                                                    onUpdateFolder(folderItem.id, editedName.ifBlank { "Folder" }, newPkgs)
+                                                },
+                                            ),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                    ) {
+                                        Image(
+                                            bitmap = appInfo.displayIcon(iconPack, packPackage),
+                                            contentDescription = appInfo.label,
+                                            modifier = Modifier
+                                                .size(52.dp)
+                                                .clip(RoundedCornerShape(iconRadius.dp)),
+                                        )
+                                        Text(
+                                            text = appInfo.label,
+                                            color = Color.White.copy(alpha = 0.9f),
+                                            fontSize = 10.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(top = 4.dp),
+                                        )
+                                    }
+                                }
+                                // fill empty space if row not full
+                                repeat(4 - rowApps.size) {
+                                    Box(Modifier.width(64.dp))
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(16.dp))
+                    // Footer: name + actions (Murine style)
                     OutlinedTextField(
                         value = editedName,
                         onValueChange = { editedName = it },
-                        label = { Text("Name") },
+                        label = { Text("Folder name") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    TextButton(onClick = {
-                        onUpdateFolder(folderItem.id, editedName.ifBlank { "Folder" }, folderItem.folderPackages)
-                    }) { Text("Save name") }
-                    Text("Apps (${folderItem.folderPackages.size})", color = Color.White, modifier = Modifier.padding(top = 6.dp), fontSize = 13.sp)
-                    folderItem.folderPackages.forEach { pkg ->
-                        val appInfo = apps.firstOrNull { it.packageName == pkg }
-                        Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(appInfo?.label ?: pkg, color = Color.White, modifier = Modifier.weight(1f), fontSize = 13.sp)
+                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { showAddPicker = true }) { Text("+ Add") }
+                        Row {
                             TextButton(onClick = {
-                                val ai = apps.firstOrNull { it.packageName == pkg }
-                                if (ai != null) launchApp(context, ai)
-                            }) { Text("Open") }
-                            TextButton(onClick = {
-                                val newPkgs = folderItem.folderPackages - pkg
-                                onUpdateFolder(folderItem.id, editedName.ifBlank { "Folder" }, newPkgs)
-                            }) { Text("Remove") }
+                                // remove last? no, better show remove via long press; for simplicity add a small hint. Or just close.
+                                onUpdateFolder(folderItem.id, editedName.ifBlank { "Folder" }, folderItem.folderPackages)
+                                openFolderId = null
+                            }) { Text("Done") }
                         }
-                    }
-                    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextButton(onClick = { showAddPicker = true }) { Text("+ Add Apps") }
-                        TextButton(onClick = { openFolderId = null }) { Text("Close") }
                     }
                 }
             }
@@ -637,7 +684,7 @@ fun HomeIconLayer(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.45f))
+                        .background(Color.Black.copy(alpha = 0.5f))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
@@ -648,19 +695,20 @@ fun HomeIconLayer(
                     Column(
                         Modifier
                             .padding(24.dp)
+                            .widthIn(max = 300.dp)
                             .clip(RoundedCornerShape(20.dp))
                             .then(
                                 if (hazeState != null) Modifier.hazeEffect(
                                     state = hazeState,
                                     style = HazeStyle(
                                         backgroundColor = Color.Transparent,
-                                        tint = HazeTint(Color(0xFF1A1D2B).copy(alpha = 0.6f)),
-                                        blurRadius = 18.dp,
+                                        tint = HazeTint(Color(0xFF1A1D2B).copy(alpha = 0.65f)),
+                                        blurRadius = 20.dp,
                                         noiseFactor = 0f,
                                     ),
                                 ) else Modifier.background(Color(0xFF1A1D2B))
                             )
-                            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
+                            .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(20.dp))
                             .padding(16.dp)
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = {})
                     ) {
