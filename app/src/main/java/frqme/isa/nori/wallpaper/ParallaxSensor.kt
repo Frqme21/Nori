@@ -90,7 +90,7 @@ class ParallaxController(context: Context) : SensorEventListener {
     override fun onSensorChanged(event: SensorEvent) {
         if (!listening || event.values.size < 4) return
         SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
-        SensorManager.getOrientation(orientation, rotationMatrix)
+        SensorManager.getOrientation(rotationMatrix, orientation)
 
         // The first sample is the user's natural resting pose (desk, bed, etc).
         // Everything after that is measured relative to it, so the wallpaper
