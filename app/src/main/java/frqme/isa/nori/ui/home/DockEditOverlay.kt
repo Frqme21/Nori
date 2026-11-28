@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -70,6 +72,7 @@ fun DockEditOverlay(
     onCancel: () -> Unit,
     onWallpaperPreview: (Int) -> Unit,
     editProgress: () -> Float,
+    accent: Color = Color.White,
     iconPack: IconPackStyle = IconPackStyle.SYSTEM,
     iconRadius: Float = 14f,
     packPackage: String? = null,
@@ -291,6 +294,7 @@ fun DockEditOverlay(
                     CustomizePanel(
                         draft = draft,
                         presets = presets,
+                        accent = accent,
                         onDraftChange = onDraftChange,
                         onWallpaperPreview = onWallpaperPreview,
                         modifier = Modifier.height(300.dp),
@@ -372,6 +376,7 @@ private fun AppPickerTile(
 private fun CustomizePanel(
     draft: DockSettings,
     presets: List<WallpaperPreset>,
+    accent: Color,
     onDraftChange: (DockSettings) -> Unit,
     onWallpaperPreview: (Int) -> Unit,
     modifier: Modifier = Modifier,
@@ -386,6 +391,7 @@ private fun CustomizePanel(
             value = draft.slotCount.toFloat(),
             range = 3f..6f,
             steps = 3,
+            accent = accent,
         ) { value ->
             val count = value.roundToInt()
             onDraftChange(
@@ -402,6 +408,7 @@ private fun CustomizePanel(
             value = draft.opacity,
             range = 0.05f..0.4f,
             steps = 7,
+            accent = accent,
         ) { value -> onDraftChange(draft.copy(opacity = value)) }
 
         SettingSlider(
@@ -410,6 +417,7 @@ private fun CustomizePanel(
             value = draft.blur,
             range = 0f..24f,
             steps = 12,
+            accent = accent,
         ) { value -> onDraftChange(draft.copy(blur = value)) }
 
         SettingSlider(
@@ -418,6 +426,7 @@ private fun CustomizePanel(
             value = draft.radius,
             range = 12f..36f,
             steps = 12,
+            accent = accent,
         ) { value -> onDraftChange(draft.copy(radius = value)) }
 
         Text(
@@ -466,6 +475,7 @@ private fun SettingSlider(
     value: Float,
     range: ClosedFloatingPointRange<Float>,
     steps: Int,
+    accent: Color,
     onValueChange: (Float) -> Unit,
 ) {
     Column {
@@ -473,12 +483,29 @@ private fun SettingSlider(
             Text(text = label, color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
             Text(text = valueText, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
         }
-        Spacer(Modifier.height(6.dp))
-        GlassSlider(value, range, steps, onValueChange)
+        Spacer(Modifier.height(2.dp))
+        Slider(
+            value = value.coerceIn(range),
+            onValueChange = onValueChange,
+            valueRange = range,
+            steps = steps,
+            colors = accentSliderColors(accent),
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
-/** Minimal glass slider shared by the dock editor and Settings. */
+/** Material 3 slider colours keyed to the wallpaper accent, as in Settings. */
+@Composable
+private fun accentSliderColors(accent: Color) = SliderDefaults.colors(
+    thumbColor = accent,
+    activeTrackColor = accent,
+    inactiveTrackColor = Color.White.copy(alpha = 0.12f),
+    activeTickColor = Color.Transparent,
+    inactiveTickColor = Color.Transparent,
+)
+
+/** Minimal glass slider kept for the widget editor's compact controls. */
 @Composable
 internal fun GlassSlider(
     value: Float,

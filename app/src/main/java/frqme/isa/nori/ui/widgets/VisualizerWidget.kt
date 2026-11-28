@@ -133,7 +133,8 @@ private fun DrawScope.drawBars(state: VisualizerState, accent: Color) {
     val peaks = state.peaks
     val (left, slot) = barGeometry()
     val top = 14.dp.toPx()
-    val bottom = size.height - 12.dp.toPx()
+    // Bars grow up from the widget's bottom edge, not a middle baseline.
+    val bottom = size.height
     val usable = (bottom - top).coerceAtLeast(1f)
     val barWidth = (slot * 0.62f).coerceAtLeast(1.5f)
     val brush = Brush.verticalGradient(
@@ -198,27 +199,30 @@ private fun DrawScope.drawWave(state: VisualizerState, accent: Color) {
     val bands = state.bands
     if (bands.isEmpty()) return
     val inset = 10.dp.toPx()
-    val middle = size.height / 2f
-    val halfHeight = (middle - 16.dp.toPx()).coerceAtLeast(1f)
+    val top = 14.dp.toPx()
+    // Same bottom anchor as the bars: the ridge rises from the widget floor
+    // and the fill drops back down to it.
+    val bottom = size.height
+    val usable = (bottom - top).coerceAtLeast(1f)
     val span = (size.width - inset * 2f).coerceAtLeast(1f)
     val step = span / bands.size
 
     // Two extra anchors keep the ridge pinned to the widget edges.
     val points = ArrayList<Offset>(bands.size + 2)
-    points.add(Offset(inset, middle - bands[0] * halfHeight))
+    points.add(Offset(inset, bottom - bands[0] * usable))
     bands.forEachIndexed { index, value ->
-        points.add(Offset(inset + (index + 0.5f) * step, middle - value * halfHeight))
+        points.add(Offset(inset + (index + 0.5f) * step, bottom - value * usable))
     }
-    points.add(Offset(inset + span, middle - bands[bands.size - 1] * halfHeight))
+    points.add(Offset(inset + span, bottom - bands[bands.size - 1] * usable))
 
     val ridge = ridgePath(points, baseline = null)
-    val fill = ridgePath(points, baseline = middle)
+    val fill = ridgePath(points, baseline = bottom)
     drawPath(
         path = fill,
         brush = Brush.verticalGradient(
             colors = listOf(accent.copy(alpha = 0.45f), accent.copy(alpha = 0.02f)),
-            startY = middle - halfHeight,
-            endY = middle,
+            startY = bottom - usable,
+            endY = bottom,
         ),
     )
     drawPath(

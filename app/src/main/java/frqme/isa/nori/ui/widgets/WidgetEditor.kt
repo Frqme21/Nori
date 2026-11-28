@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -47,16 +48,42 @@ import frqme.isa.nori.drawer.FuzzySearch
 import frqme.isa.nori.settings.IconPackStyle
 import frqme.isa.nori.ui.glass.NoriGlassCard
 import frqme.isa.nori.ui.home.GlassSlider
+import frqme.isa.nori.ui.press.pressScale
 import kotlin.math.roundToInt
 
-/** Compact save/cancel pills in the editor sheet header. */
+/** Compact collapse/save/cancel pills in the editor sheet header. */
 @Composable
 private fun WidgetEditorActions(
+    onCollapse: () -> Unit,
     onCancel: () -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.12f))
+                .border(0.75.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(50))
+                .clickable(onClick = onCollapse)
+                .pressScale(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(R.drawable.ic_rail_chevron),
+                contentDescription = "Collapse widgets panel",
+                colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.86f)),
+                // The rail chevron points right; turn it down to mean "minimize".
+                modifier = Modifier
+                    .size(16.dp)
+                    .graphicsLayer { rotationZ = 90f },
+            )
+        }
         Box(
             Modifier
                 .clickable(onClick = onCancel)
@@ -95,6 +122,7 @@ fun WidgetEditorSheet(
     onRemove: (String) -> Unit,
     onCancel: () -> Unit,
     onSave: () -> Unit,
+    onCollapse: () -> Unit,
     onEditShortcuts: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -125,9 +153,14 @@ fun WidgetEditorSheet(
                         text = "Drag to move · corner handle to resize",
                         color = Color.White.copy(alpha = 0.48f),
                         fontSize = 10.sp,
+                        maxLines = 1,
                     )
                 }
-                WidgetEditorActions(onCancel = onCancel, onSave = onSave)
+                WidgetEditorActions(
+                    onCollapse = onCollapse,
+                    onCancel = onCancel,
+                    onSave = onSave,
+                )
             }
 
             Spacer(Modifier.height(10.dp))

@@ -60,6 +60,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerInputChange
@@ -67,6 +68,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -100,6 +102,7 @@ import frqme.isa.nori.drawer.FuzzySearch
 import frqme.isa.nori.drawer.rememberInstalledApps
 import frqme.isa.nori.folders.FolderPopup
 import frqme.isa.nori.iconpack.rememberInstalledIconPacks
+import frqme.isa.nori.R
 import frqme.isa.nori.homeicons.HOME_ICON_MAX_SPAN
 import frqme.isa.nori.homeicons.HomeIconItem
 import frqme.isa.nori.homeicons.HomeIconLayer
@@ -109,9 +112,11 @@ import frqme.isa.nori.homeicons.nextFreeIconPosition
 import frqme.isa.nori.homeicons.rememberHomeIconStore
 import frqme.isa.nori.settings.rememberLauncherSettingsStore
 import frqme.isa.nori.settings.IconPackStyle
+import frqme.isa.nori.ui.glass.NoriGlassCard
 import frqme.isa.nori.ui.home.DockEditOverlay
 import frqme.isa.nori.ui.home.HomeDock
 import frqme.isa.nori.ui.home.rememberDockSettingsStore
+import frqme.isa.nori.ui.press.pressScale
 import frqme.isa.nori.ui.settings.SettingsScreen
 import frqme.isa.nori.ui.settings.WallpaperManagerScreen
 import frqme.isa.nori.ui.widgets.WidgetEditorSheet
@@ -479,7 +484,14 @@ fun NoriLauncherRoot(
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "widget-sheet-hidden",
     )
-
+    // Collapsing keeps edit mode (and the sheet's tab/scroll state) alive; only
+    // the panel itself slides away, leaving a small pill that reopens it.
+    var widgetSheetCollapsed by remember { mutableStateOf(false) }
+    val widgetSheetCollapsedProgress by animateFloatAsState(
+        targetValue = if (widgetSheetCollapsed) 1f else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "widget-sheet-collapsed",
+    )
 
     fun openWidgets() {
         controller.close()
@@ -487,6 +499,7 @@ fun NoriLauncherRoot(
         wallpaperManagerOpen = false
         widgetDraft = widgetStore.saved
         selectedWidgetId = widgetDraft.firstOrNull()?.id
+        widgetSheetCollapsed = false
         widgetsEditing = true
     }
 
@@ -1165,6 +1178,7 @@ fun NoriLauncherRoot(
                     setActiveWallpaper(index.coerceIn(0, presets.lastIndex))
                 },
                 editProgress = { editProgress },
+                accent = accent,
                 iconPack = settings.iconPack,
                 iconRadius = settings.iconCornerRadius,
                 packPackage = settings.iconPackPackage,
@@ -1186,8 +1200,8 @@ fun NoriLauncherRoot(
                 ),
             label = "widget-editor-sheet",
         ) {
-            // Only the sheet itself blocks taps; the grid above stays fully
-            // draggable. Home gestures are already off while editing.
+            // Only the sheet/pill themselves block taps; the grid above stays
+            // fully draggable. Home gestures are already off while editing.
             Box(
                 Modifier
                     .fillMaxSize()
@@ -1211,11 +1225,16 @@ fun NoriLauncherRoot(
                     onRemove = { removeWidget(it) },
                     onCancel = { cancelWidgets() },
                     onSave = { saveWidgets() },
+                    onCollapse = { widgetSheetCollapsed = true },
                     onEditShortcuts = { openShortcutEditor() },
                     modifier = Modifier
                         .graphicsLayer {
-                            translationY = widgetSheetHidden * size.height
-                            alpha = 1f - widgetSheetHidden
+                            // Collapse uses the same slide as a drag-away; keep
+                            // the sheet mounted so the open tab and scroll
+                            // position survive a minimize/restore.
+                            val hidden = maxOf(widgetSheetHidden, widgetSheetCollapsedProgress)
+                            translationY = hidden * size.height
+                            alpha = 1f - hidden
                         }
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -1223,6 +1242,67 @@ fun NoriLauncherRoot(
                             onClick = {},
                         ),
                 )
+
+                // Sits in the grid's dock reserve, so it never covers a widget.
+                AnimatedVisibility(
+                    visible = widgetSheetCollapsed,
+                    enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
+                        slideInVertically(
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            initialOffsetY = { it / 3 },
+                        ),
+                    exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
+                        slideOutVertically(
+                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                            targetOffsetY = { it / 3 },
+                        ),
+                    label = "widget-editor-collapsed-pill",
+                ) {
+                    NoriGlassCard(
+                        hazeState = hazeState,
+                        shape = RoundedCornerShape(50),
+                        tint = Color(0xFF0B101B),
+                        opacity = 0.42f,
+                        blurRadius = 22.dp,
+                        accent = accent,
+                        onClick = { widgetSheetCollapsed = false },
+                        modifier = Modifier
+                            .pressScale()
+                            .height(46.dp),
+                    ) {
+                        Row(
+                            Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 18.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.ic_rail_widgets),
+                                contentDescription = null,
+                                colorFilter = ColorFilter.tint(accent),
+                                modifier = Modifier.size(19.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Edit widgets",
+                                color = Color.White,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Image(
+                                painter = painterResource(R.drawable.ic_rail_chevron),
+                                contentDescription = null,
+                                colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.7f)),
+                                // Rail chevron points right; turn it up to mean "expand".
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .graphicsLayer { rotationZ = -90f },
+                            )
+                        }
+                    }
+                }
             }
         }
 

@@ -1,5 +1,6 @@
 package frqme.isa.nori.drawer
 
+import android.graphics.Rect
 import android.view.ViewConfiguration
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -46,12 +48,16 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -60,6 +66,7 @@ import frqme.isa.nori.settings.IconPackStyle
 import frqme.isa.nori.ui.glass.NoriGlassCard
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 /**
  * All-apps drawer adapted from Murine Launcher's stock-like all-apps view:
@@ -89,6 +96,9 @@ fun AppDrawer(
     var query by remember { mutableStateOf("") }
     var ready by remember { mutableStateOf(false) }
     var hasBeenOpen by remember { mutableStateOf(false) }
+    // Anchored to the tile in root coordinates and drawn in a top-level
+    // overlay, so the grid cannot clip it and the search pill cannot cover it.
+    var menu by remember { mutableStateOf<Pair<String, Rect>?>(null) }
 
     LaunchedEffect(interactive) {
         ready = false
@@ -97,7 +107,13 @@ fun AppDrawer(
             // Let the opening spring settle before taps can fall through.
             delay(220L)
             ready = true
+        } else {
+            menu = null
         }
+    }
+    LaunchedEffect(query) { menu = null }
+    LaunchedEffect(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset) {
+        menu = null
     }
 
     // The icon grid is composed only once the sheet is actually open. During
@@ -325,8 +341,7 @@ fun AppDrawer(
                                     packPackage = packPackage,
                                     modifier = Modifier.weight(1f),
                                     onClick = { launchApp(context, app) },
-                                    onLongPress = { onAddToHome(app.packageName) },
-                                    onCreateFolder = onCreateFolder,
+                                    onLongPress = { rect -> menu = app.packageName to rect },
                                 )
                             }
                         }
@@ -334,6 +349,82 @@ fun AppDrawer(
                 }
             }
         }
+        }
+
+        // Top-layer context menu: placed against the tile's real screen bounds
+        // and outside the list, so no row or search field can clip/cover it.
+        val anchor = menu
+        if (anchor != null) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .zIndex(10f)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { menu = null },
+                    ),
+            ) {
+                val rect = anchor.second
+                val menuWidthPx = with(density) { 132.dp.toPx() }
+                val menuHeightPx = with(density) { 78.dp.toPx() }
+                val gapPx = with(density) { 6.dp.toPx() }
+                val screenWidth = context.resources.displayMetrics.widthPixels.toFloat()
+                val screenHeight = context.resources.displayMetrics.heightPixels.toFloat()
+                val maxX = (screenWidth - menuWidthPx - gapPx).coerceAtLeast(gapPx)
+                val maxY = (screenHeight - menuHeightPx - gapPx).coerceAtLeast(gapPx)
+                val tileCenterX = rect.centerX() - menuWidthPx / 2f
+                val tileCenterY = rect.centerY() - menuHeightPx / 2f
+
+                // Prefer below, then above, then whichever side has more room.
+                val (x, y) = when {
+                    screenHeight - rect.bottom >= menuHeightPx + gapPx ->
+                        tileCenterX.coerceIn(gapPx, maxX) to (rect.bottom + gapPx)
+                    rect.top >= menuHeightPx + gapPx ->
+                        tileCenterX.coerceIn(gapPx, maxX) to (rect.top - menuHeightPx - gapPx)
+                    screenWidth - rect.right >= menuWidthPx + gapPx ->
+                        (rect.right + gapPx).coerceIn(gapPx, maxX) to tileCenterY.coerceIn(gapPx, maxY)
+                    else ->
+                        (rect.left - menuWidthPx - gapPx).coerceIn(gapPx, maxX) to
+                            tileCenterY.coerceIn(gapPx, maxY)
+                }
+
+                Column(
+                    Modifier
+                        .offset { IntOffset(x.roundToInt(), y.roundToInt()) }
+                        .width(132.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF1A1D2B))
+                        .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        )
+                        .padding(4.dp),
+                ) {
+                    Box(
+                        Modifier
+                            .clickable {
+                                menu = null
+                                onAddToHome(anchor.first)
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        Text("Add to Home", color = Color.White, fontSize = 11.sp)
+                    }
+                    Box(
+                        Modifier
+                            .clickable {
+                                menu = null
+                                onCreateFolder()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                    ) {
+                        Text("New Folder", color = Color.White, fontSize = 11.sp)
+                    }
+                }
+            }
         }
     }
 }
@@ -369,29 +460,28 @@ private fun AppTile(
     packPackage: String?,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
-    onLongPress: () -> Unit = {},
-    onCreateFolder: () -> Unit = {},
+    onLongPress: (Rect) -> Unit = {},
 ) {
-    var showMenu by remember { mutableStateOf(false) }
-    Box(modifier = modifier) {
-        if (showMenu) {
-            Box(
-                Modifier
-                    .matchParentSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = { showMenu = false },
-                    ),
+    var tileRect by remember { mutableStateOf<Rect?>(null) }
+    Box(
+        modifier = modifier.onGloballyPositioned { coordinates ->
+            val position = coordinates.positionInRoot()
+            val size = coordinates.size
+            tileRect = Rect(
+                position.x.toInt(),
+                position.y.toInt(),
+                (position.x + size.width).toInt(),
+                (position.y + size.height).toInt(),
             )
-        }
+        },
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .combinedClickable(
                     enabled = enabled,
                     onClick = onClick,
-                    onLongClick = { showMenu = true },
+                    onLongClick = { tileRect?.let(onLongPress) },
                 ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -410,38 +500,6 @@ private fun AppTile(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-        }
-        if (showMenu) {
-            Column(
-                Modifier
-                    .align(Alignment.TopCenter)
-                    .offset(y = (-70).dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF1A1D2B))
-                    .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(10.dp))
-                    .padding(4.dp),
-            ) {
-                Box(
-                    Modifier
-                        .clickable {
-                            showMenu = false
-                            onLongPress()
-                        }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                ) {
-                    Text("Add to Home", color = Color.White, fontSize = 11.sp)
-                }
-                Box(
-                    Modifier
-                        .clickable {
-                            showMenu = false
-                            onCreateFolder()
-                        }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                ) {
-                    Text("New Folder", color = Color.White, fontSize = 11.sp)
-                }
-            }
         }
     }
 }
