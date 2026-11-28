@@ -1,5 +1,6 @@
 package frqme.isa.nori.ui.widgets
 
+import android.appwidget.AppWidgetHost
 import android.graphics.Rect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -68,6 +69,7 @@ fun WidgetLayer(
     apps: List<AppInfo>,
     dockPackages: List<String>,
     hazeState: HazeState,
+    host: AppWidgetHost,
     palette: List<Int>,
     accent: Color,
     visualizer: VisualizerState,
@@ -112,6 +114,7 @@ fun WidgetLayer(
                 cellWidth = cellWidth,
                 cellHeight = cellHeight,
                 hazeState = hazeState,
+                host = host,
                 palette = palette,
                 accent = accent,
                 visualizer = visualizer,
@@ -141,6 +144,7 @@ private fun WidgetCell(
     cellWidth: Dp,
     cellHeight: Dp,
     hazeState: HazeState,
+    host: AppWidgetHost,
     palette: List<Int>,
     accent: Color,
     visualizer: VisualizerState,
@@ -221,6 +225,7 @@ private fun WidgetCell(
             size = size,
             palette = palette,
             hazeState = hazeState,
+            host = host,
             apps = apps,
             dockPackages = dockPackages,
             iconPack = iconPack,

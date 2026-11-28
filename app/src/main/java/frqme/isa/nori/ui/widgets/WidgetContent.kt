@@ -1,5 +1,6 @@
 package frqme.isa.nori.ui.widgets
 
+import android.appwidget.AppWidgetHost
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -71,6 +72,7 @@ internal fun WidgetContent(
     size: DpSize,
     palette: List<Int>,
     hazeState: HazeState,
+    host: AppWidgetHost,
     apps: List<AppInfo>,
     dockPackages: List<String>,
     iconPack: IconPackStyle,
@@ -108,6 +110,11 @@ internal fun WidgetContent(
             iconRadius = iconRadius,
             selected = selected,
             onOpenAppSearch = onOpenSearch,
+        )
+        WidgetType.EXTERNAL -> ExternalAppWidget(
+            item = item,
+            size = size,
+            host = host,
         )
     }
 }

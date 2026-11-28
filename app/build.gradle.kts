@@ -20,10 +20,13 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Keep local builds instant; R8 is only for the release artifact.
+            isMinifyEnabled = false
+        }
         release {
-            optimization {
-                enable = false
-            }
+            isMinifyEnabled = true
+            isShrinkResources = true
         }
     }
     compileOptions {

@@ -62,6 +62,11 @@ enum class WidgetType(
         maxHeight = 1,
         defaultShape = WidgetShape.PILL,
     ),
+    EXTERNAL(
+        "System / App Widgets",
+        "Installed Android widgets",
+        2, 2, 1, 1,
+    ),
 }
 
 enum class ClockTheme(val label: String) {
@@ -101,6 +106,8 @@ data class WidgetItem(
     val searchMode: SearchMode = SearchMode.APPS,
     /** Search widget only: draw a thin active-accent outline. */
     val showAccentBorder: Boolean = true,
+    /** EXTERNAL widget only: AppWidgetHost id allocated for this instance. */
+    val appWidgetId: Int = -1,
 )
 
 fun WidgetItem.clamped(): WidgetItem {
@@ -218,7 +225,8 @@ class WidgetSettingsStore(context: Context) {
                         SearchMode.valueOf(obj.optString("searchMode", SearchMode.APPS.name))
                     }.getOrDefault(SearchMode.APPS),
                     showAccentBorder = obj.optBoolean("showAccentBorder", true),
-                ).clamped()
+                    appWidgetId = obj.optInt("appWidgetId", -1),
+                ).clamped().takeIf { it.type != WidgetType.EXTERNAL || it.appWidgetId >= 0 }
             }
         }.getOrDefault(DEFAULT_WIDGETS)
     }
@@ -252,7 +260,8 @@ class WidgetSettingsStore(context: Context) {
                     .put("visualizerShape", item.visualizerShape.name)
                     .put("visualizerBackground", item.visualizerBackground.name)
                     .put("searchMode", item.searchMode.name)
-                    .put("showAccentBorder", item.showAccentBorder),
+                    .put("showAccentBorder", item.showAccentBorder)
+                    .put("appWidgetId", item.appWidgetId),
             )
         }
         prefs.edit().putString("items", array.toString()).apply()

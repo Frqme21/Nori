@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Tune
@@ -92,6 +93,7 @@ fun SettingsScreen(
     dockPreview: @Composable () -> Unit,
     onOpenDockEditor: () -> Unit,
     onOpenWallpaperManager: () -> Unit,
+    onOpenHiddenApps: () -> Unit,
     onExportRice: (Boolean) -> Unit,
     onImportRice: () -> Unit,
     modifier: Modifier = Modifier,
@@ -402,6 +404,19 @@ fun SettingsScreen(
                             valueRange = 28f..80f,
                             steps = 51,
                             colors = accentSliderColors(accent),
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        SettingsDivider()
+                        Spacer(Modifier.height(6.dp))
+                        SettingsActionRow(
+                            icon = Icons.Rounded.VisibilityOff,
+                            title = "Hidden apps",
+                            subtitle = if (settings.hiddenAppPackages.isEmpty()) {
+                                "None hidden · manage drawer visibility"
+                            } else {
+                                "${settings.hiddenAppPackages.size} hidden · manage visibility"
+                            },
+                            onClick = onOpenHiddenApps,
                         )
                     }
                 }

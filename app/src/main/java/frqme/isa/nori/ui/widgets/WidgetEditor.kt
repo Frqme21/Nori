@@ -23,6 +23,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -118,6 +121,7 @@ fun WidgetEditorSheet(
     visualizer: VisualizerState? = null,
     onSelect: (String) -> Unit,
     onAdd: (WidgetType) -> Unit,
+    onAddSystemWidget: () -> Unit,
     onChange: (WidgetItem) -> Unit,
     onRemove: (String) -> Unit,
     onCancel: () -> Unit,
@@ -189,10 +193,47 @@ fun WidgetEditorSheet(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    items(WidgetType.entries, key = { it.name }) { type ->
+                    items(
+                        WidgetType.entries.filter { it != WidgetType.EXTERNAL },
+                        key = { it.name },
+                    ) { type ->
                         CatalogCard(type = type) {
                             onAdd(type)
                             tab = 1
+                        }
+                    }
+                    item(key = "system-widgets") {
+                        Column(
+                            Modifier
+                                .width(96.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+                                .clickable(onClick = onAddSystemWidget)
+                                .padding(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(Color.White.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Widgets,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = "System Widgets",
+                                color = Color.White.copy(alpha = 0.92f),
+                                fontSize = 11.sp,
+                                maxLines = 2,
+                            )
                         }
                     }
                 }
@@ -236,20 +277,22 @@ fun WidgetEditorSheet(
                             }
                         }
 
-                        Spacer(Modifier.height(12.dp))
-                        Text(text = "Shape", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
-                        Spacer(Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val shapes = if (selected.type == WidgetType.SEARCH) {
-                                listOf(WidgetShape.SOFT, WidgetShape.PILL)
-                            } else {
-                                WidgetShape.entries
-                            }
-                            shapes.forEach { shape ->
-                                GlassChip(
-                                    label = shape.label,
-                                    active = selected.shape == shape,
-                                ) { onChange(selected.copy(shape = shape)) }
+                        if (selected.type != WidgetType.EXTERNAL) {
+                            Spacer(Modifier.height(12.dp))
+                            Text(text = "Shape", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                            Spacer(Modifier.height(6.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                val shapes = if (selected.type == WidgetType.SEARCH) {
+                                    listOf(WidgetShape.SOFT, WidgetShape.PILL)
+                                } else {
+                                    WidgetShape.entries
+                                }
+                                shapes.forEach { shape ->
+                                    GlassChip(
+                                        label = shape.label,
+                                        active = selected.shape == shape,
+                                    ) { onChange(selected.copy(shape = shape)) }
+                                }
                             }
                         }
 
@@ -378,6 +421,15 @@ fun WidgetEditorSheet(
                             }
 
                             WidgetType.CLOCK -> Unit
+
+                            WidgetType.EXTERNAL -> {
+                                Spacer(Modifier.height(12.dp))
+                                Text(
+                                    text = "Android widget · drag the corner handle to resize",
+                                    color = Color.White.copy(alpha = 0.44f),
+                                    fontSize = 10.sp,
+                                )
+                            }
                         }
 
                         if (selected.type == WidgetType.CLOCK) {
@@ -455,7 +507,8 @@ fun WidgetEditorSheet(
                         }
 
                         if (selected.shape != WidgetShape.PILL &&
-                            selected.type != WidgetType.SEARCH
+                            selected.type != WidgetType.SEARCH &&
+                            selected.type != WidgetType.EXTERNAL
                         ) {
                             Spacer(Modifier.height(10.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -511,6 +564,7 @@ private fun CatalogCard(type: WidgetType, onClick: () -> Unit) {
         WidgetType.SHORTCUTS -> R.drawable.ic_widget_shortcuts
         WidgetType.VISUALIZER -> R.drawable.ic_widget_visualizer
         WidgetType.SEARCH -> R.drawable.ic_widget_search
+        WidgetType.EXTERNAL -> R.drawable.ic_widget_shortcuts
     }
     Column(
         Modifier

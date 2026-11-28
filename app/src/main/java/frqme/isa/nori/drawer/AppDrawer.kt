@@ -119,6 +119,10 @@ fun AppDrawer(
     onDismiss: () -> Unit,
     style: DrawerStyle = DrawerStyle.GRID,
     autoOpenKeyboard: Boolean = true,
+    /** Packages hidden from browse/categories. Spotlight can still find them. */
+    hiddenApps: Set<String> = emptySet(),
+    /** Also keep hidden packages out of explicit Spotlight searches. */
+    hideHiddenAppsEverywhere: Boolean = false,
     onAddToHome: (String) -> Unit = {},
     onAddToDock: (String) -> Unit = {},
     onAppInfo: (String) -> Unit = {},
@@ -177,8 +181,21 @@ fun AppDrawer(
     val showGrid = interactive || hasBeenOpen
 
     val math = remember(query) { evaluateDrawerMath(query) }
-    val searched = remember(apps, query, math) {
-        if (math != null) emptyList() else FuzzySearch.rank(apps, query)
+    // Browse surfaces always omit hidden apps. Spotlight deliberately uses the
+    // full list once the user has typed a query, unless they asked to hide the
+    // apps everywhere.
+    val browseApps = remember(apps, hiddenApps) {
+        if (hiddenApps.isEmpty()) apps else apps.filterNot { it.packageName in hiddenApps }
+    }
+    val searchPool = remember(browseApps, apps, style, query, hideHiddenAppsEverywhere) {
+        if (!hideHiddenAppsEverywhere && style == DrawerStyle.SPOTLIGHT && query.isNotBlank()) {
+            apps
+        } else {
+            browseApps
+        }
+    }
+    val searched = remember(searchPool, query, math) {
+        if (math != null) emptyList() else FuzzySearch.rank(searchPool, query)
     }
     val visibleApps = searched
     val rows = remember(visibleApps) { visibleApps.chunked(GRID_CHUNK_SIZE) }
@@ -318,7 +335,7 @@ fun AppDrawer(
 
             if (style == DrawerStyle.CATEGORIES) {
                 BentoContent(
-                    allApps = apps,
+                    allApps = searchPool,
                     apps = visibleApps,
                     accent = accent,
                     hazeState = hazeState,

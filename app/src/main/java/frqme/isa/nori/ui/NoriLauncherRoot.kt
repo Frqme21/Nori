@@ -2,6 +2,10 @@ package frqme.isa.nori.ui
 
 import androidx.core.view.WindowCompat
 import android.app.Activity
+import android.app.PendingIntent
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.Intent
 import android.provider.Settings as AndroidSettings
 import android.net.Uri
@@ -44,6 +48,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -122,9 +127,11 @@ import frqme.isa.nori.ui.home.DockEditOverlay
 import frqme.isa.nori.ui.home.HomeDock
 import frqme.isa.nori.ui.home.rememberDockSettingsStore
 import frqme.isa.nori.ui.press.pressScale
+import frqme.isa.nori.ui.settings.HiddenAppsScreen
 import frqme.isa.nori.ui.settings.SettingsScreen
 import frqme.isa.nori.ui.settings.WallpaperManagerScreen
 import frqme.isa.nori.ui.widgets.WidgetEditorSheet
+import frqme.isa.nori.ui.widgets.WidgetProviderChoice
 import frqme.isa.nori.ui.widgets.WidgetItem
 import frqme.isa.nori.ui.widgets.WidgetLayer
 import frqme.isa.nori.ui.widgets.WidgetType
@@ -134,8 +141,11 @@ import frqme.isa.nori.ui.widgets.VisualizerBackground
 import frqme.isa.nori.ui.widgets.VisualizerShape
 import frqme.isa.nori.ui.widgets.SearchMode
 import frqme.isa.nori.ui.widgets.clamped
+import frqme.isa.nori.ui.widgets.deleteUnusedAppWidgetIds
 import frqme.isa.nori.ui.widgets.nextFreePosition
+import frqme.isa.nori.ui.widgets.rememberNoriAppWidgetHost
 import frqme.isa.nori.ui.widgets.rememberWidgetSettingsStore
+import frqme.isa.nori.ui.widgets.SystemWidgetPickerDialog
 import frqme.isa.nori.wallpaper.PaletteExtractor
 import frqme.isa.nori.wallpaper.CustomWallpapers
 import frqme.isa.nori.wallpaper.IrisWallpaperLayer
@@ -148,6 +158,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
+
+/** Bind/configure state kept alive while the system activities are open. */
+private data class PendingExternalWidget(
+    val appWidgetId: Int,
+    val info: AppWidgetProviderInfo,
+    val label: String,
+)
 
 /**
  * Root launcher surface. Phase 2 adds the long-press tilted belt on top of
@@ -175,6 +192,7 @@ fun NoriLauncherRoot(
     val settingsStore = rememberLauncherSettingsStore()
     val settings = settingsStore.saved
     val widgetStore = rememberWidgetSettingsStore()
+    val appWidgetHost = rememberNoriAppWidgetHost()
     val homeIconStore = rememberHomeIconStore()
     val visiblePresets = remember(presets, settings.hiddenWallpaperIds) {
         val visible = presets.filter { it.id !in settings.hiddenWallpaperIds }
@@ -227,6 +245,8 @@ fun NoriLauncherRoot(
                         ls.put("swipeDownNotifications", sObj.swipeDownNotifications)
                         ls.put("drawerStyle", sObj.drawerStyle.name)
                         ls.put("autoOpenKeyboard", sObj.autoOpenKeyboard)
+                        ls.put("hiddenAppPackages", JSONArray(sObj.hiddenAppPackages.toList()))
+                        ls.put("hideHiddenAppsEverywhere", sObj.hideHiddenAppsEverywhere)
                         rice.put("launcherSettings", ls)
                         // home icons
                         val hiPrefs = context.getSharedPreferences("nori_home_icons", Context.MODE_PRIVATE)
@@ -306,6 +326,14 @@ fun NoriLauncherRoot(
                                         DrawerStyle.valueOf(ls.optString("drawerStyle", "GRID"))
                                     }.getOrDefault(DrawerStyle.GRID),
                                     autoOpenKeyboard = ls.optBoolean("autoOpenKeyboard", true),
+                                    hiddenAppPackages = runCatching {
+                                        val arr = ls.optJSONArray("hiddenAppPackages") ?: JSONArray()
+                                        (0 until arr.length())
+                                            .map { arr.optString(it) }
+                                            .filter { it.isNotBlank() }
+                                            .toSet()
+                                    }.getOrDefault(emptySet()),
+                                    hideHiddenAppsEverywhere = ls.optBoolean("hideHiddenAppsEverywhere", false),
                                 )
                                 settingsStore.save(newSettings)
                             }
@@ -368,9 +396,15 @@ fun NoriLauncherRoot(
                                             visualizerBackground = runCatching { VisualizerBackground.valueOf(obj.optString("visualizerBackground", VisualizerBackground.GLOW.name)) }.getOrDefault(VisualizerBackground.GLOW),
                                             searchMode = runCatching { SearchMode.valueOf(obj.optString("searchMode", SearchMode.APPS.name)) }.getOrDefault(SearchMode.APPS),
                                             showAccentBorder = obj.optBoolean("showAccentBorder", true),
-                                        ).clamped()
+                                            appWidgetId = obj.optInt("appWidgetId", -1),
+                                        ).clamped().takeIf {
+                                            it.type != WidgetType.EXTERNAL || it.appWidgetId >= 0
+                                        }
                                     }
                                     widgetStore.save(items)
+                                    // Imported ids belong to another host; drop any local
+                                    // bindings that are not in the restored layout.
+                                    appWidgetHost.deleteUnusedAppWidgetIds(items)
                                 }
                             }
                             // reload UI state on main thread
@@ -461,6 +495,9 @@ fun NoriLauncherRoot(
     var settingsOpen by remember { mutableStateOf(false) }
     var wallpaperManagerOpen by remember { mutableStateOf(false) }
     var wallpaperReturnsToSettings by remember { mutableStateOf(false) }
+    var hiddenAppsOpen by remember { mutableStateOf(false) }
+    var hiddenAppsReturnsToSettings by remember { mutableStateOf(false) }
+    var systemWidgetPickerOpen by remember { mutableStateOf(false) }
 
     fun openSettings() {
         controller.close()
@@ -473,6 +510,13 @@ fun NoriLauncherRoot(
         settingsOpen = false
         wallpaperManagerOpen = true
         wallpaperReturnsToSettings = fromSettings
+    }
+
+    fun openHiddenApps() {
+        controller.close()
+        settingsOpen = false
+        hiddenAppsOpen = true
+        hiddenAppsReturnsToSettings = true
     }
 
     // Widget editor: edits happen on a draft so Cancel restores the home grid.
@@ -525,13 +569,19 @@ fun NoriLauncherRoot(
 
     fun saveWidgets() {
         widgetStore.save(widgetDraft)
+        appWidgetHost.deleteUnusedAppWidgetIds(widgetDraft)
         widgetsEditing = false
         selectedWidgetId = null
+        systemWidgetPickerOpen = false
     }
 
     fun cancelWidgets() {
         widgetsEditing = false
         selectedWidgetId = null
+        systemWidgetPickerOpen = false
+        // Discard ids allocated during this edit session, but keep everything
+        // still in the saved layout: deleting a widget then cancelling is safe.
+        appWidgetHost.deleteUnusedAppWidgetIds(widgetStore.saved)
     }
 
     fun addWidget(type: WidgetType) {
@@ -548,6 +598,104 @@ fun NoriLauncherRoot(
         selectedWidgetId = item.id
         if (type == WidgetType.VISUALIZER && !hasAudioPermission(context)) {
             visualizerState.enableAudio()
+        }
+    }
+
+    // --- External Android AppWidgets -------------------------------------
+    var pendingExternalWidget by remember { mutableStateOf<PendingExternalWidget?>(null) }
+
+    fun placeExternalWidget(pending: PendingExternalWidget) {
+        val position = nextFreePosition(WidgetType.EXTERNAL, widgetDraft)
+        if (position == null) {
+            appWidgetHost.deleteAppWidgetId(pending.appWidgetId)
+            pendingExternalWidget = null
+            return
+        }
+        val item = WidgetItem(
+            type = WidgetType.EXTERNAL,
+            column = position.first,
+            row = position.second,
+            width = WidgetType.EXTERNAL.defaultWidth,
+            height = WidgetType.EXTERNAL.defaultHeight,
+            shape = WidgetType.EXTERNAL.defaultShape,
+            appWidgetId = pending.appWidgetId,
+        )
+        widgetDraft = widgetDraft + item
+        selectedWidgetId = item.id
+        widgetsEditing = true
+        systemWidgetPickerOpen = false
+        pendingExternalWidget = null
+    }
+
+    // AppWidgetHost.startAppWidgetConfigureActivityForResult() returns void, so
+    // the Activity Result API needs an IntentSender for the same configure
+    // activity. This keeps cancellation and success in the same launcher flow.
+    val configureAppWidgetLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        val pending = pendingExternalWidget ?: return@rememberLauncherForActivityResult
+        if (result.resultCode == Activity.RESULT_OK) {
+            placeExternalWidget(pending)
+        } else {
+            appWidgetHost.deleteAppWidgetId(pending.appWidgetId)
+            pendingExternalWidget = null
+        }
+    }
+
+    fun configureOrPlaceExternalWidget(pending: PendingExternalWidget) {
+        pendingExternalWidget = pending
+        val configure = pending.info.configure
+        if (configure == null) {
+            placeExternalWidget(pending)
+            return
+        }
+        val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
+            .setComponent(configure)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, pending.appWidgetId)
+        val sender = PendingIntent.getActivity(
+            context,
+            pending.appWidgetId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        ).intentSender
+        runCatching {
+            configureAppWidgetLauncher.launch(IntentSenderRequest.Builder(sender).build())
+        }.onFailure {
+            appWidgetHost.deleteAppWidgetId(pending.appWidgetId)
+            pendingExternalWidget = null
+        }
+    }
+
+    val bindAppWidgetLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val pending = pendingExternalWidget ?: return@rememberLauncherForActivityResult
+        if (result.resultCode == Activity.RESULT_OK) {
+            configureOrPlaceExternalWidget(pending)
+        } else {
+            appWidgetHost.deleteAppWidgetId(pending.appWidgetId)
+            pendingExternalWidget = null
+        }
+    }
+
+    fun beginExternalWidget(choice: WidgetProviderChoice) {
+        val id = runCatching { appWidgetHost.allocateAppWidgetId() }.getOrNull() ?: return
+        val pending = PendingExternalWidget(id, choice.info, choice.label)
+        val manager = AppWidgetManager.getInstance(context)
+        if (runCatching {
+                manager.bindAppWidgetIdIfAllowed(id, choice.info.provider)
+            }.getOrDefault(false)
+        ) {
+            configureOrPlaceExternalWidget(pending)
+            return
+        }
+        pendingExternalWidget = pending
+        val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, choice.info.provider)
+        runCatching { bindAppWidgetLauncher.launch(intent) }.onFailure {
+            appWidgetHost.deleteAppWidgetId(id)
+            pendingExternalWidget = null
         }
     }
 
@@ -671,8 +819,16 @@ fun NoriLauncherRoot(
     // gesture block never captures a stale null rectangle.
     val dockBounds = remember { mutableStateOf<Rect?>(null) }
 
-    BackHandler(enabled = dockEditing || widgetsEditing || settingsOpen || wallpaperManagerOpen) {
+    BackHandler(
+        enabled = systemWidgetPickerOpen || hiddenAppsOpen || dockEditing ||
+            widgetsEditing || settingsOpen || wallpaperManagerOpen,
+    ) {
         when {
+            systemWidgetPickerOpen -> systemWidgetPickerOpen = false
+            hiddenAppsOpen -> {
+                hiddenAppsOpen = false
+                if (hiddenAppsReturnsToSettings) settingsOpen = true
+            }
             dockEditing -> cancelDockEdit()
             widgetsEditing -> cancelWidgets()
             wallpaperManagerOpen -> {
@@ -685,7 +841,8 @@ fun NoriLauncherRoot(
 
     PredictiveBackHandler(
         enabled = controller.phase != BeltPhase.CLOSED &&
-            !settingsOpen && !wallpaperManagerOpen && !dockEditing && !widgetsEditing,
+            !settingsOpen && !wallpaperManagerOpen && !hiddenAppsOpen &&
+            !systemWidgetPickerOpen && !dockEditing && !widgetsEditing,
     ) { events ->
         try {
             events.collect { event ->
@@ -702,7 +859,8 @@ fun NoriLauncherRoot(
 
     PredictiveBackHandler(
         enabled = drawerController.phase != DrawerPhase.CLOSED &&
-            !settingsOpen && !wallpaperManagerOpen && !dockEditing && !widgetsEditing,
+            !settingsOpen && !wallpaperManagerOpen && !hiddenAppsOpen &&
+            !systemWidgetPickerOpen && !dockEditing && !widgetsEditing,
     ) { events ->
         try {
             events.collect { event ->
@@ -969,6 +1127,7 @@ fun NoriLauncherRoot(
                 apps = apps,
                 dockPackages = activeDockSettings.packages,
                 hazeState = hazeState,
+                host = appWidgetHost,
                 palette = palette,
                 accent = accent,
                 visualizer = visualizerState,
@@ -1215,6 +1374,8 @@ fun NoriLauncherRoot(
                 onDismiss = { drawerController.close() },
                 style = settings.drawerStyle,
                 autoOpenKeyboard = settings.autoOpenKeyboard || forceDrawerFocus,
+                hiddenApps = settings.hiddenAppPackages,
+                hideHiddenAppsEverywhere = settings.hideHiddenAppsEverywhere,
                 onAddToHome = { pkg ->
                     val current = homeIconStore.saved
                     if (current.any { it.packageName == pkg && !it.isFolder }) return@AppDrawer
@@ -1311,6 +1472,7 @@ fun NoriLauncherRoot(
                     visualizer = visualizerState,
                     onSelect = { selectedWidgetId = it },
                     onAdd = { addWidget(it) },
+                    onAddSystemWidget = { systemWidgetPickerOpen = true },
                     onChange = { updateWidget(it) },
                     onRemove = { removeWidget(it) },
                     onCancel = { cancelWidgets() },
@@ -1578,11 +1740,57 @@ fun NoriLauncherRoot(
                     beginDockEdit()
                 },
                 onOpenWallpaperManager = { openWallpaperManager(fromSettings = true) },
+                onOpenHiddenApps = { openHiddenApps() },
                 onExportRice = { includeWallpapers ->
                     exportIncludeWallpapers = includeWallpapers
                     exportRiceLauncher.launch("setup.nori")
                 },
                 onImportRice = { importRiceLauncher.launch(arrayOf("*/*")) },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = hiddenAppsOpen,
+            enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
+                slideInHorizontally(
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    initialOffsetX = { it / 8 },
+                ),
+            exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
+                slideOutHorizontally(
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    targetOffsetX = { it / 8 },
+                ),
+            label = "hidden-apps-screen",
+        ) {
+            HiddenAppsScreen(
+                apps = apps,
+                hiddenPackages = settings.hiddenAppPackages,
+                hideEverywhere = settings.hideHiddenAppsEverywhere,
+                hazeState = hazeState,
+                accent = accent,
+                onBack = {
+                    hiddenAppsOpen = false
+                    if (hiddenAppsReturnsToSettings) settingsOpen = true
+                },
+                onToggleHidden = { packageName, hidden ->
+                    val current = settingsStore.saved
+                    settingsStore.save(
+                        current.copy(
+                            hiddenAppPackages = if (hidden) {
+                                current.hiddenAppPackages + packageName
+                            } else {
+                                current.hiddenAppPackages - packageName
+                            },
+                        ),
+                    )
+                },
+                onToggleHideEverywhere = { enabled ->
+                    settingsStore.save(
+                        settingsStore.saved.copy(hideHiddenAppsEverywhere = enabled),
+                    )
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -1624,6 +1832,14 @@ fun NoriLauncherRoot(
                 },
                 onAddWallpaper = { pickWallpaperLauncher.launch("image/*") },
                 modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        if (systemWidgetPickerOpen) {
+            SystemWidgetPickerDialog(
+                accent = accent,
+                onDismiss = { systemWidgetPickerOpen = false },
+                onProviderChosen = { beginExternalWidget(it) },
             )
         }
 

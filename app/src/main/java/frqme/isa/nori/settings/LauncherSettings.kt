@@ -43,6 +43,10 @@ data class LauncherSettings(
     val swipeDownNotifications: Boolean = true,
     val drawerStyle: DrawerStyle = DrawerStyle.GRID,
     val autoOpenKeyboard: Boolean = true,
+    /** Apps omitted from the drawer and categories. Spotlight can still find them. */
+    val hiddenAppPackages: Set<String> = emptySet(),
+    /** Also omit hidden apps from explicit Spotlight searches. */
+    val hideHiddenAppsEverywhere: Boolean = false,
 )
 
 class LauncherSettingsStore(context: Context) {
@@ -79,6 +83,13 @@ class LauncherSettingsStore(context: Context) {
             swipeDownNotifications = prefs.getBoolean("swipeDownNotifications", true),
             drawerStyle = drawerStyle,
             autoOpenKeyboard = prefs.getBoolean("autoOpenKeyboard", true),
+            hiddenAppPackages = prefs.getString("hiddenAppPackages", null)
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotBlank() }
+                ?.toSet()
+                ?: emptySet(),
+            hideHiddenAppsEverywhere = prefs.getBoolean("hideHiddenAppsEverywhere", false),
         )
     }
 
@@ -96,6 +107,8 @@ class LauncherSettingsStore(context: Context) {
             .putBoolean("swipeDownNotifications", settings.swipeDownNotifications)
             .putString("drawerStyle", settings.drawerStyle.name)
             .putBoolean("autoOpenKeyboard", settings.autoOpenKeyboard)
+            .putString("hiddenAppPackages", settings.hiddenAppPackages.joinToString(","))
+            .putBoolean("hideHiddenAppsEverywhere", settings.hideHiddenAppsEverywhere)
             .apply()
         saved = settings
     }
