@@ -24,6 +24,17 @@ object CustomWallpapers {
         }
     }
 
+    /** Delete a user-added wallpaper by its preset id. Bundled ids are ignored. */
+    fun delete(context: Context, id: String): Boolean {
+        if (!id.startsWith("custom_")) return false
+        val name = id.removePrefix("custom_")
+        if (name.isBlank() || name.contains('/') || name.contains('\\')) return false
+        val directory = dir(context).canonicalFile
+        val file = File(directory, name).canonicalFile
+        if (file.parentFile?.canonicalPath != directory.canonicalPath) return false
+        return runCatching { file.exists() && file.delete() }.getOrDefault(false)
+    }
+
     fun addFromUri(context: Context, uri: Uri): WallpaperPreset? {
         return runCatching {
             val d = dir(context)

@@ -71,6 +71,7 @@ import frqme.isa.nori.iconpack.IconPackInfo
 import frqme.isa.nori.settings.DrawerStyle
 import frqme.isa.nori.settings.IconPackStyle
 import frqme.isa.nori.settings.LauncherSettings
+import frqme.isa.nori.settings.WallpaperSwitcherStyle
 import kotlin.math.roundToInt
 
 /** Minimal Settings surface using the same glass language as the dock/editor. */
@@ -81,6 +82,7 @@ fun SettingsScreen(
     accent: Color = Color.White,
     onBack: () -> Unit,
     onBeltSideToggle: () -> Unit,
+    onWallpaperSwitcherStyleChange: (WallpaperSwitcherStyle) -> Unit,
     onDrawerStyleChange: (DrawerStyle) -> Unit,
     onAutoOpenKeyboardToggle: () -> Unit,
     onHomeIconsToggle: () -> Unit,
@@ -217,6 +219,12 @@ fun SettingsScreen(
                         checked = settings.beltSide == TiltDirection.LEFT,
                         accent = accent,
                         onToggle = onBeltSideToggle,
+                    )
+                    SettingsDivider()
+                    SwitcherStyleRow(
+                        style = settings.wallpaperSwitcherStyle,
+                        accent = accent,
+                        onStyleChange = onWallpaperSwitcherStyleChange,
                     )
                     SettingsDivider()
                     Row(
@@ -660,6 +668,52 @@ private fun accentSliderColors(accent: Color) = SliderDefaults.colors(
     activeTickColor = Color.Transparent,
     inactiveTickColor = Color.Transparent,
 )
+
+@Composable
+private fun SwitcherStyleRow(
+    style: WallpaperSwitcherStyle,
+    accent: Color,
+    onStyleChange: (WallpaperSwitcherStyle) -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SettingsIcon(Icons.Rounded.Wallpaper)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "Wallpaper switcher",
+                    color = Color.White.copy(alpha = 0.92f),
+                    fontSize = 15.sp,
+                )
+                Text(
+                    text = style.description,
+                    color = Color.White.copy(alpha = 0.46f),
+                    fontSize = 11.sp,
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            WallpaperSwitcherStyle.entries.forEach { option ->
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    GlassChip(
+                        label = option.shortLabel,
+                        active = option == style,
+                        compact = true,
+                        onClick = { onStyleChange(option) },
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun GlassChip(

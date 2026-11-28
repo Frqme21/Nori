@@ -26,6 +26,18 @@ enum class DrawerStyle(
     SPOTLIGHT("Spotlight"),
 }
 
+/** Layout used by the long-press wallpaper selector. */
+enum class WallpaperSwitcherStyle(
+    val label: String,
+    val shortLabel: String,
+    val description: String,
+) {
+    BELT("Belt", "Belt", "3D tilted wallpaper belt"),
+    HEX_S_CURVE("Hex S-Curve", "Hex S", "Honeycomb S-curve with focal scale"),
+    ORBIT_ARC("Orbit Arc", "Orbit", "Thumb-reachable semicircular arc"),
+    DEPTH_DECK("Depth Deck", "Depth", "3D coverflow card stack"),
+}
+
 /** Launcher-wide preferences, kept separate from the dock editor draft. */
 data class LauncherSettings(
     val beltSide: TiltDirection = TiltDirection.RIGHT,
@@ -42,6 +54,8 @@ data class LauncherSettings(
     val homeIconSize: Float = 48f,
     val swipeDownNotifications: Boolean = true,
     val drawerStyle: DrawerStyle = DrawerStyle.GRID,
+    /** Long-press wallpaper selector layout. */
+    val wallpaperSwitcherStyle: WallpaperSwitcherStyle = WallpaperSwitcherStyle.HEX_S_CURVE,
     val autoOpenKeyboard: Boolean = true,
     /** Apps omitted from the drawer and categories. Spotlight can still find them. */
     val hiddenAppPackages: Set<String> = emptySet(),
@@ -70,6 +84,11 @@ class LauncherSettingsStore(context: Context) {
         val drawerStyle = runCatching {
             DrawerStyle.valueOf(prefs.getString("drawerStyle", DrawerStyle.GRID.name)!!)
         }.getOrDefault(DrawerStyle.GRID)
+        val wallpaperSwitcherStyle = runCatching {
+            WallpaperSwitcherStyle.valueOf(
+                prefs.getString("wallpaperSwitcherStyle", WallpaperSwitcherStyle.HEX_S_CURVE.name)!!,
+            )
+        }.getOrDefault(WallpaperSwitcherStyle.HEX_S_CURVE)
         return LauncherSettings(
             beltSide = side,
             dockVisible = prefs.getBoolean("dockVisible", true),
@@ -86,6 +105,7 @@ class LauncherSettingsStore(context: Context) {
             homeIconSize = prefs.getFloat("homeIconSize", 48f).coerceIn(28f, 80f),
             swipeDownNotifications = prefs.getBoolean("swipeDownNotifications", true),
             drawerStyle = drawerStyle,
+            wallpaperSwitcherStyle = wallpaperSwitcherStyle,
             autoOpenKeyboard = prefs.getBoolean("autoOpenKeyboard", true),
             hiddenAppPackages = prefs.getString("hiddenAppPackages", null)
                 ?.split(',')
@@ -112,6 +132,7 @@ class LauncherSettingsStore(context: Context) {
             .putFloat("homeIconSize", settings.homeIconSize.coerceIn(28f, 80f))
             .putBoolean("swipeDownNotifications", settings.swipeDownNotifications)
             .putString("drawerStyle", settings.drawerStyle.name)
+            .putString("wallpaperSwitcherStyle", settings.wallpaperSwitcherStyle.name)
             .putBoolean("autoOpenKeyboard", settings.autoOpenKeyboard)
             .putString("hiddenAppPackages", settings.hiddenAppPackages.joinToString(","))
             .putBoolean("hideHiddenAppsEverywhere", settings.hideHiddenAppsEverywhere)

@@ -22,7 +22,10 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -60,9 +63,12 @@ fun WallpaperManagerScreen(
     onBack: () -> Unit,
     onSelect: (String, Offset) -> Unit,
     onToggleHidden: (String) -> Unit,
+    onDelete: (String) -> Unit,
     onAddWallpaper: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var deleteCandidate by remember { mutableStateOf<String?>(null) }
+
     Box(modifier.fillMaxSize()) {
         Box(
             Modifier
@@ -173,10 +179,47 @@ fun WallpaperManagerScreen(
                     hidden = preset.id in hiddenIds,
                     onSelect = { offset -> onSelect(preset.id, offset) },
                     onToggleHidden = { onToggleHidden(preset.id) },
+                    onRequestDelete = { deleteCandidate = preset.id },
                 )
             }
 
             item { Spacer(Modifier.height(28.dp)) }
+        }
+
+        val candidate = deleteCandidate
+        if (candidate != null) {
+            AlertDialog(
+                onDismissRequest = { deleteCandidate = null },
+                title = { Text(text = "Delete wallpaper?", color = Color.White) },
+                text = {
+                    Text(
+                        text = "This removes the image from Nori. It cannot be undone.",
+                        color = Color.White.copy(alpha = 0.72f),
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            onDelete(candidate)
+                            deleteCandidate = null
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFFF8A80)),
+                    ) {
+                        Text("Delete")
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { deleteCandidate = null },
+                        colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
+                    ) {
+                        Text("Cancel")
+                    }
+                },
+                containerColor = Color(0xFF111827),
+                textContentColor = Color.White,
+                shape = RoundedCornerShape(24.dp),
+            )
         }
     }
 }
@@ -188,6 +231,7 @@ private fun WallpaperCard(
     hidden: Boolean,
     onSelect: (Offset) -> Unit,
     onToggleHidden: () -> Unit,
+    onRequestDelete: () -> Unit,
 ) {
     val shape = RoundedCornerShape(24.dp)
     var cardPos by remember { mutableStateOf(Offset.Zero) }
@@ -242,7 +286,7 @@ private fun WallpaperCard(
 
         Spacer(Modifier.height(13.dp))
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ManagerPill(
                 label = if (active) "Active" else "Use",
                 filled = !active,
@@ -255,6 +299,13 @@ private fun WallpaperCard(
                 modifier = Modifier.weight(1f),
                 onClick = onToggleHidden,
             )
+            ManagerPill(
+                label = "Delete",
+                filled = false,
+                danger = true,
+                modifier = Modifier.weight(1f),
+                onClick = onRequestDelete,
+            )
         }
     }
 }
@@ -263,19 +314,28 @@ private fun WallpaperCard(
 private fun ManagerPill(
     label: String,
     filled: Boolean,
+    danger: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val tint = if (danger) Color(0xFFFF8A80) else Color.White
     Box(
         modifier
             .clip(RoundedCornerShape(50))
             .background(
-                if (filled) Color.White.copy(alpha = 0.9f)
-                else Color.White.copy(alpha = 0.08f),
+                when {
+                    filled -> Color.White.copy(alpha = 0.9f)
+                    danger -> tint.copy(alpha = 0.10f)
+                    else -> Color.White.copy(alpha = 0.08f)
+                },
             )
             .border(
                 0.75.dp,
-                Color.White.copy(alpha = if (filled) 0.9f else 0.14f),
+                when {
+                    filled -> Color.White.copy(alpha = 0.9f)
+                    danger -> tint.copy(alpha = 0.34f)
+                    else -> Color.White.copy(alpha = 0.14f)
+                },
                 RoundedCornerShape(50),
             )
             .clickable(onClick = onClick)
@@ -284,7 +344,7 @@ private fun ManagerPill(
     ) {
         Text(
             text = label,
-            color = if (filled) Color(0xFF0F172A) else Color.White.copy(alpha = 0.76f),
+            color = if (filled) Color(0xFF0F172A) else tint.copy(alpha = 0.78f),
             fontSize = 13.sp,
         )
     }

@@ -33,6 +33,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -98,7 +99,11 @@ import frqme.isa.nori.audio.hasAudioPermission
 import frqme.isa.nori.audio.rememberVisualizerState
 import frqme.isa.nori.belt.BeltPhase
 import frqme.isa.nori.belt.BeltRail
+import frqme.isa.nori.belt.DepthDeckSwitcher
+import frqme.isa.nori.belt.HexSCurveSwitcher
+import frqme.isa.nori.belt.OrbitArcSwitcher
 import frqme.isa.nori.belt.SelectionRipple
+import frqme.isa.nori.belt.SwitcherStylePill
 import frqme.isa.nori.belt.TiltDirection
 import frqme.isa.nori.belt.TiltedBelt
 import frqme.isa.nori.belt.rememberBeltController
@@ -122,6 +127,7 @@ import frqme.isa.nori.homeicons.rememberHomeIconStore
 import frqme.isa.nori.settings.rememberLauncherSettingsStore
 import frqme.isa.nori.settings.DrawerStyle
 import frqme.isa.nori.settings.IconPackStyle
+import frqme.isa.nori.settings.WallpaperSwitcherStyle
 import frqme.isa.nori.ui.glass.NoriGlassCard
 import frqme.isa.nori.ui.home.DockEditOverlay
 import frqme.isa.nori.ui.home.HomeDock
@@ -252,6 +258,7 @@ fun NoriLauncherRoot(
                         ls.put("homeIconSize", sObj.homeIconSize.toDouble())
                         ls.put("swipeDownNotifications", sObj.swipeDownNotifications)
                         ls.put("drawerStyle", sObj.drawerStyle.name)
+                        ls.put("wallpaperSwitcherStyle", sObj.wallpaperSwitcherStyle.name)
                         ls.put("autoOpenKeyboard", sObj.autoOpenKeyboard)
                         ls.put("hiddenAppPackages", JSONArray(sObj.hiddenAppPackages.toList()))
                         ls.put("hideHiddenAppsEverywhere", sObj.hideHiddenAppsEverywhere)
@@ -335,6 +342,16 @@ fun NoriLauncherRoot(
                                     drawerStyle = runCatching {
                                         DrawerStyle.valueOf(ls.optString("drawerStyle", "GRID"))
                                     }.getOrDefault(DrawerStyle.GRID),
+                                    // Older rice files had no style key: keep Belt
+                                    // so imports never silently change the layout.
+                                    wallpaperSwitcherStyle = runCatching {
+                                        WallpaperSwitcherStyle.valueOf(
+                                            ls.optString(
+                                                "wallpaperSwitcherStyle",
+                                                WallpaperSwitcherStyle.BELT.name,
+                                            ),
+                                        )
+                                    }.getOrDefault(WallpaperSwitcherStyle.BELT),
                                     autoOpenKeyboard = ls.optBoolean("autoOpenKeyboard", true),
                                     hiddenAppPackages = runCatching {
                                         val arr = ls.optJSONArray("hiddenAppPackages") ?: JSONArray()
@@ -473,6 +490,23 @@ fun NoriLauncherRoot(
             next = next.copy(activeWallpaperId = remaining.first().id)
         }
         settingsStore.save(next)
+    }
+
+    fun deleteWallpaper(id: String) {
+        if (!CustomWallpapers.delete(context, id)) return
+        val current = settingsStore.saved
+        val nextActive = if (id == current.activeWallpaperId) {
+            presets.firstOrNull { it.id != id }?.id ?: "wall-1"
+        } else {
+            current.activeWallpaperId
+        }
+        settingsStore.save(
+            current.copy(
+                activeWallpaperId = nextActive,
+                hiddenWallpaperIds = current.hiddenWallpaperIds - id,
+            ),
+        )
+        customPresets = CustomWallpapers.load(context)
     }
 
     // Dock editor: work on a draft so Cancel can restore everything, including
@@ -1330,47 +1364,116 @@ fun NoriLauncherRoot(
         // Compose by phase, not by progress: a stale progress value must never
         // leave an invisible full-screen touch layer behind.
         if (controller.phase != BeltPhase.CLOSED) {
-            TiltedBelt(
-                presets = visiblePresets,
-                activeIndex = activeVisibleIndex,
-                accent = accent,
-                onActiveIndexChange = { index ->
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val switcherModifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = controller.progress.value }
+
+                fun changeActive(index: Int) {
                     val safe = index.coerceIn(0, visiblePresets.lastIndex)
                     val id = visiblePresets[safe].id
                     presets.indexOfFirst { it.id == id }
                         .takeIf { it >= 0 }
                         ?.let { setActiveWallpaper(it) }
-                },
-                onSelect = { index, tapOffset ->
+                }
+
+                fun commitSelection(index: Int, origin: Offset) {
                     val safe = index.coerceIn(0, visiblePresets.lastIndex)
                     val id = visiblePresets[safe].id
                     rippleColor = palette.firstOrNull()?.let { Color(it) } ?: accent
                     rippleTrigger += 1
                     if (id != activePreset.id) {
                         irisPrevious = activePreset
-                        irisTapCenter = tapOffset
+                        irisTapCenter = origin
                         irisTargetId = id
                         irisAnimating = true
                     }
                     controller.close()
-                },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = controller.progress.value },
-                side = { sideAnim.value },
-            )
+                }
 
-            BeltRail(
-                hazeState = hazeState,
-                side = { sideAnim.value },
-                progress = { controller.progress.value },
-                accent = accent,
-                onSettings = { openSettings() },
-                onWidgets = { openWidgets() },
-                onFlip = { flipBeltSide() },
-                onWallpapers = { openWallpaperManager(fromSettings = false) },
-                modifier = Modifier.fillMaxSize(),
-            )
+                // The Belt itself is unchanged. This only converts the tap into
+                // the selected card's measured center for the shared iris.
+                fun centeredBeltOffset(index: Int): Offset {
+                    val spacingPx = with(density) { 172.dp.toPx() }
+                    val cardWidthPx = with(density) { 244.dp.toPx() }
+                    val edgePx = with(density) { 20.dp.toPx() }
+                    val widthPx = with(density) { maxWidth.toPx() }
+                    val rightBelt = (sideAnim.value.coerceIn(-1f, 1f) + 1f) / 2f
+                    val cardX = edgePx + rightBelt * (widthPx - cardWidthPx - edgePx * 2f)
+                    val centerY = with(density) { maxHeight.toPx() } / 2f
+                    return Offset(
+                        x = cardX + cardWidthPx / 2f,
+                        y = centerY + (index - activeVisibleIndex) * spacingPx,
+                    )
+                }
+
+                when (settings.wallpaperSwitcherStyle) {
+                    WallpaperSwitcherStyle.BELT -> TiltedBelt(
+                        presets = visiblePresets,
+                        activeIndex = activeVisibleIndex,
+                        accent = accent,
+                        onActiveIndexChange = { index -> changeActive(index) },
+                        onSelect = { index, _ ->
+                            commitSelection(index, centeredBeltOffset(index))
+                        },
+                        modifier = switcherModifier,
+                        side = { sideAnim.value },
+                    )
+
+                    WallpaperSwitcherStyle.HEX_S_CURVE -> HexSCurveSwitcher(
+                        presets = visiblePresets,
+                        activeIndex = activeVisibleIndex,
+                        accent = accent,
+                        onActiveIndexChange = { index -> changeActive(index) },
+                        onSelect = { index, origin -> commitSelection(index, origin) },
+                        modifier = switcherModifier,
+                    )
+
+                    WallpaperSwitcherStyle.ORBIT_ARC -> OrbitArcSwitcher(
+                        presets = visiblePresets,
+                        activeIndex = activeVisibleIndex,
+                        accent = accent,
+                        onActiveIndexChange = { index -> changeActive(index) },
+                        onSelect = { index, origin -> commitSelection(index, origin) },
+                        modifier = switcherModifier,
+                        side = { sideAnim.value },
+                    )
+
+                    WallpaperSwitcherStyle.DEPTH_DECK -> DepthDeckSwitcher(
+                        presets = visiblePresets,
+                        activeIndex = activeVisibleIndex,
+                        accent = accent,
+                        onActiveIndexChange = { index -> changeActive(index) },
+                        onSelect = { index, origin -> commitSelection(index, origin) },
+                        modifier = switcherModifier,
+                    )
+                }
+
+                SwitcherStylePill(
+                    style = settings.wallpaperSwitcherStyle,
+                    accent = accent,
+                    onSelect = { style ->
+                        settingsStore.save(settingsStore.saved.copy(wallpaperSwitcherStyle = style))
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .statusBarsPadding()
+                        .padding(top = 12.dp)
+                        .graphicsLayer { alpha = controller.progress.value },
+                )
+
+                BeltRail(
+                    hazeState = hazeState,
+                    side = { sideAnim.value },
+                    progress = { controller.progress.value },
+                    accent = accent,
+                    onSettings = { openSettings() },
+                    onWidgets = { openWidgets() },
+                    onFlip = { flipBeltSide() },
+                    onWallpapers = { openWallpaperManager(fromSettings = false) },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
 
         // Same rule for the drawer: once the controller says CLOSED the sheet
@@ -1702,6 +1805,9 @@ fun NoriLauncherRoot(
                 accent = accent,
                 onBack = { settingsOpen = false },
                 onBeltSideToggle = { flipBeltSide() },
+                onWallpaperSwitcherStyleChange = { style ->
+                    settingsStore.save(settingsStore.saved.copy(wallpaperSwitcherStyle = style))
+                },
                 onDrawerStyleChange = { style ->
                     settingsStore.save(settingsStore.saved.copy(drawerStyle = style))
                 },
@@ -1852,6 +1958,7 @@ fun NoriLauncherRoot(
                 onToggleHidden = { id ->
                     setWallpaperHidden(id, id !in settingsStore.saved.hiddenWallpaperIds)
                 },
+                onDelete = { id -> deleteWallpaper(id) },
                 onAddWallpaper = { pickWallpaperLauncher.launch("image/*") },
                 modifier = Modifier.fillMaxSize(),
             )
