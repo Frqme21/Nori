@@ -14,3 +14,8 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Release signing material and local build outputs
+/keystore/
+/keystore.properties
+*.apk

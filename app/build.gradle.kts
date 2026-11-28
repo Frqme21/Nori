@@ -1,7 +1,16 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+val keystoreProperties = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+
+private fun Properties.required(key: String): String =
+    getProperty(key) ?: error("Missing $key in keystore.properties")
 
 android {
     namespace = "frqme.isa.nori"
@@ -19,14 +28,26 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release")
+        getByName("release") {
+            storeFile = rootProject.file(keystoreProperties.required("storeFile"))
+            storePassword = keystoreProperties.required("storePassword")
+            keyAlias = keystoreProperties.required("keyAlias")
+            keyPassword = keystoreProperties.required("keyPassword")
+        }
+    }
+
     buildTypes {
         debug {
             // Keep local builds instant; R8 is only for the release artifact.
             isMinifyEnabled = false
         }
         release {
+            // R8 shrinks and obfuscates the production artifact.
             isMinifyEnabled = true
             isShrinkResources = true
+            signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {

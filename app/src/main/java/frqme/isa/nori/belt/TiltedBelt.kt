@@ -57,6 +57,9 @@ fun TiltedBelt(
     val cardWidth = with(density) { 244.dp.toPx() }
     val edgeMargin = with(density) { 20.dp.toPx() }
     val offset = remember { Animatable(0f) }
+    // A fresh install can have no user-added wallpapers yet. Keep the input
+    // range valid even then; the parent ignores index 0 when the list is empty.
+    val maxIndex = presets.lastIndex.coerceAtLeast(0)
 
     LaunchedEffect(activeIndex, cardSpacing) {
         offset.animateTo(
@@ -114,7 +117,7 @@ fun TiltedBelt(
                         onTap = { position ->
                             val index = ((position.y - centerY - offset.value) / cardSpacing)
                                 .roundToInt()
-                                .coerceIn(0, presets.lastIndex)
+                                .coerceIn(0, maxIndex)
                             onSelect(index, position)
                         },
                     )
@@ -124,14 +127,14 @@ fun TiltedBelt(
                         onVerticalDrag = { change, deltaY ->
                             change.consume()
                             val next = (offset.value + deltaY).coerceIn(
-                                -(presets.lastIndex * cardSpacing),
+                                -(maxIndex * cardSpacing),
                                 0f,
                             )
                             scope.launch { offset.snapTo(next) }
 
                             val snapped = (-next / cardSpacing)
                                 .roundToInt()
-                                .coerceIn(0, presets.lastIndex)
+                                .coerceIn(0, maxIndex)
                             // Accent follows the live scroll, but the tick is
                             // reserved for the final snap to avoid buzzing.
                             if (snapped != activeIndex) {
@@ -141,7 +144,7 @@ fun TiltedBelt(
                         onDragEnd = {
                             val target = (-offset.value / cardSpacing)
                                 .roundToInt()
-                                .coerceIn(0, presets.lastIndex)
+                                .coerceIn(0, maxIndex)
                             onActiveIndexChange(target)
                             view.performHapticFeedback(HapticFeedbackConstants.SEGMENT_FREQUENT_TICK)
                             scope.launch {
@@ -157,7 +160,7 @@ fun TiltedBelt(
                         onDragCancel = {
                             val target = (-offset.value / cardSpacing)
                                 .roundToInt()
-                                .coerceIn(0, presets.lastIndex)
+                                .coerceIn(0, maxIndex)
                             onActiveIndexChange(target)
                         },
                     )

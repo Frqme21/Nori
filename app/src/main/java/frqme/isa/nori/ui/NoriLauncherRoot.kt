@@ -176,6 +176,7 @@ import frqme.isa.nori.wallpaper.CustomWallpapers
 import frqme.isa.nori.wallpaper.IrisWallpaperLayer
 import frqme.isa.nori.wallpaper.WallpaperPreset
 import frqme.isa.nori.wallpaper.fallbackWallpaperPreset
+import frqme.isa.nori.wallpaper.starterWallpaperPresets
 import frqme.isa.nori.wallpaper.WallpaperCanvas
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
@@ -217,7 +218,7 @@ fun NoriLauncherRoot(
     val density = LocalDensity.current
 
     var customPresets by remember { mutableStateOf(CustomWallpapers.load(context)) }
-    val presets = customPresets
+    val presets = starterWallpaperPresets() + customPresets
     val settingsStore = rememberLauncherSettingsStore()
     val settings = settingsStore.saved
     var onboardingStep by remember {
@@ -963,29 +964,25 @@ fun NoriLauncherRoot(
                 )
                 .hazeSource(state = hazeState),
         ) {
-            if (activePreset != null) {
-                val irisTargetPreset = if (irisAnimating) presets.firstOrNull { it.id == irisTargetId } else null
-                IrisWallpaperLayer(
-                    current = irisTargetPreset ?: activePreset,
-                    previous = if (irisAnimating) activePreset else null,
-                    tapCenter = irisTapCenter,
-                    isAnimating = irisAnimating,
-                    blurRadius = {
-                        val base = if (irisAnimating) (irisTargetPreset ?: activePreset) else activePreset
-                        base.blurRadius + controller.progress.value * 6f
-                    },
-                    grainIntensity = 0f,
-                    onAnimationEnd = {
-                        irisTargetId?.let { setActiveWallpaper(it) }
-                        irisAnimating = false
-                        irisPrevious = null
-                        irisTapCenter = null
-                        irisTargetId = null
-                    },
-                )
-            } else {
-                Box(Modifier.fillMaxSize().background(Color(0xFF0B1020)))
-            }
+            val irisTargetPreset = if (irisAnimating) presets.firstOrNull { it.id == irisTargetId } else null
+            IrisWallpaperLayer(
+                current = irisTargetPreset ?: activePreset,
+                previous = if (irisAnimating) activePreset else null,
+                tapCenter = irisTapCenter,
+                isAnimating = irisAnimating,
+                blurRadius = {
+                    val base = if (irisAnimating) (irisTargetPreset ?: activePreset) else activePreset
+                    base.blurRadius + controller.progress.value * 6f
+                },
+                grainIntensity = 0f,
+                onAnimationEnd = {
+                    irisTargetId?.let { setActiveWallpaper(it) }
+                    irisAnimating = false
+                    irisPrevious = null
+                    irisTapCenter = null
+                    irisTargetId = null
+                },
+            )
         }
 
         // Depth scrim keeps the editor islands legible over any wallpaper.
@@ -1385,6 +1382,7 @@ fun NoriLauncherRoot(
                     .graphicsLayer { alpha = controller.progress.value }
 
                 fun changeActive(index: Int) {
+                    if (visiblePresets.isEmpty()) return
                     val safe = index.coerceIn(0, visiblePresets.lastIndex)
                     val id = visiblePresets[safe].id
                     presets.indexOfFirst { it.id == id }
@@ -1393,6 +1391,7 @@ fun NoriLauncherRoot(
                 }
 
                 fun commitSelection(index: Int, origin: Offset) {
+                    if (visiblePresets.isEmpty()) return
                     val safe = index.coerceIn(0, visiblePresets.lastIndex)
                     val id = visiblePresets[safe].id
                     rippleColor = palette.firstOrNull()?.let { Color(it) } ?: accent

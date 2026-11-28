@@ -98,6 +98,7 @@ private fun Modifier.switcherInput(
     onActiveIndexChange: (Int) -> Unit,
     onSelect: (Int, Offset) -> Unit,
 ): Modifier {
+    if (lastIndex < 0) return this
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     val activeState = rememberUpdatedState(onActiveIndexChange)

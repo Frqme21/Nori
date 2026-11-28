@@ -39,8 +39,34 @@ data class WallpaperPreset(
 
 fun defaultWallpaperPresetFrom(presets: List<WallpaperPreset>): WallpaperPreset? = presets.firstOrNull()
 
-fun fallbackWallpaperPreset(): WallpaperPreset = WallpaperPreset(
-    id = "fallback",
-    name = "Default",
-    source = WallpaperSource.Solid(0xFF0B1020.toInt()),
+/** Built-in starters so a fresh install always has a wallpaper to switch to. */
+private val STARTER_WALLPAPERS: List<WallpaperPreset> = listOf(
+    WallpaperPreset(
+        id = "wall-1",
+        name = "Dusk",
+        source = WallpaperSource.Gradient(
+            listOf(0xFF111B30.toInt(), 0xFF26415D.toInt(), 0xFF4E7B78.toInt()),
+        ),
+        grainIntensity = 0.06f,
+    ),
+    WallpaperPreset(
+        id = "wall-2",
+        name = "Ember",
+        source = WallpaperSource.Gradient(
+            listOf(0xFF241931.toInt(), 0xFF5C344B.toInt(), 0xFFA66757.toInt()),
+        ),
+        grainIntensity = 0.07f,
+    ),
+    WallpaperPreset(
+        id = "wall-3",
+        name = "Moss",
+        source = WallpaperSource.Gradient(
+            listOf(0xFF11241F.toInt(), 0xFF26463B.toInt(), 0xFF587C61.toInt()),
+        ),
+        grainIntensity = 0.06f,
+    ),
 )
+
+fun starterWallpaperPresets(): List<WallpaperPreset> = STARTER_WALLPAPERS
+
+fun fallbackWallpaperPreset(): WallpaperPreset = STARTER_WALLPAPERS.first()
