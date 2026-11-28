@@ -943,46 +943,50 @@ fun NoriLauncherRoot(
     )
 
     Box(modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    // Slight overscan hides black edges while the wallpaper
-                    // drifts. Offsets are read here in the layer phase, so a
-                    // sensor tick cannot recompose the launcher tree.
-                    scaleX = parallaxScale
-                    scaleY = parallaxScale
-                    translationX = parallax.offsetX.floatValue * parallaxShiftPx
-                    translationY = parallax.offsetY.floatValue * parallaxShiftPx
-                }
-                .then(
-                    if (folderBlur > 0.dp) {
-                        Modifier.blur(folderBlur, edgeTreatment = BlurredEdgeTreatment.Unbounded)
-                    } else {
-                        Modifier
+        // Haze must sample a stable, full-screen source. The parallax drift
+        // lives on an inner overscanned layer, so tilting the phone can never
+        // move the sampled bounds away from a glass surface and turn it clear.
+        Box(Modifier.fillMaxSize().hazeSource(state = hazeState)) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        // Slight overscan hides black edges while the wallpaper
+                        // drifts. Offsets are read here in the layer phase, so a
+                        // sensor tick cannot recompose the launcher tree.
+                        scaleX = parallaxScale
+                        scaleY = parallaxScale
+                        translationX = parallax.offsetX.floatValue * parallaxShiftPx
+                        translationY = parallax.offsetY.floatValue * parallaxShiftPx
+                    }
+                    .then(
+                        if (folderBlur > 0.dp) {
+                            Modifier.blur(folderBlur, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
+                val irisTargetPreset = if (irisAnimating) presets.firstOrNull { it.id == irisTargetId } else null
+                IrisWallpaperLayer(
+                    current = irisTargetPreset ?: activePreset,
+                    previous = if (irisAnimating) activePreset else null,
+                    tapCenter = irisTapCenter,
+                    isAnimating = irisAnimating,
+                    blurRadius = {
+                        val base = if (irisAnimating) (irisTargetPreset ?: activePreset) else activePreset
+                        base.blurRadius + controller.progress.value * 6f
+                    },
+                    grainIntensity = 0f,
+                    onAnimationEnd = {
+                        irisTargetId?.let { setActiveWallpaper(it) }
+                        irisAnimating = false
+                        irisPrevious = null
+                        irisTapCenter = null
+                        irisTargetId = null
                     },
                 )
-                .hazeSource(state = hazeState),
-        ) {
-            val irisTargetPreset = if (irisAnimating) presets.firstOrNull { it.id == irisTargetId } else null
-            IrisWallpaperLayer(
-                current = irisTargetPreset ?: activePreset,
-                previous = if (irisAnimating) activePreset else null,
-                tapCenter = irisTapCenter,
-                isAnimating = irisAnimating,
-                blurRadius = {
-                    val base = if (irisAnimating) (irisTargetPreset ?: activePreset) else activePreset
-                    base.blurRadius + controller.progress.value * 6f
-                },
-                grainIntensity = 0f,
-                onAnimationEnd = {
-                    irisTargetId?.let { setActiveWallpaper(it) }
-                    irisAnimating = false
-                    irisPrevious = null
-                    irisTapCenter = null
-                    irisTargetId = null
-                },
-            )
+            }
         }
 
         // Depth scrim keeps the editor islands legible over any wallpaper.

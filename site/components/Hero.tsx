@@ -3,7 +3,7 @@ import { APK_URL } from "@/lib/constants";
 import VisualizerBars from "./VisualizerBars";
 
 const notes = [
-  { label: "Version", value: "v1.0" },
+  { label: "Version", value: "v1.0.1" },
   { label: "Platform", value: "Android" },
   { label: "Themes", value: ".nori files" },
 ];
