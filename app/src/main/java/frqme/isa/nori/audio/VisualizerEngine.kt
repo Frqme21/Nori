@@ -10,8 +10,6 @@ import android.media.AudioManager
 import android.media.AudioPlaybackConfiguration
 import android.media.audiofx.Visualizer
 import android.media.projection.MediaProjectionManager
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,6 +29,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 
 private const val TAG = "VisualizerEngine"
@@ -41,11 +40,18 @@ private const val DECAY = 0.13f
 private const val PEAK_FALL = 0.0085f
 private const val SNAP_EPSILON = 0.004f
 
+/** Auto-gain (cava "autosens"): quiet signals are boosted, clipping is tamed. */
+private const val AGC_TARGET = 0.9f
+private const val AGC_GATE = 0.03f
+private const val AGC_RELEASE = 0.9985f
+private const val AGC_MIN_GAIN = 0.8f
+private const val AGC_MAX_GAIN = 4f
+
 /** -38 dBFS: below this the waveform is silence, not an FFT the HAL refuses. */
 private const val WAVEFORM_SILENCE_POWER = 1.4e-4f
 
-/** Music playing with flat bars for this long means the session is dead. */
-private const val DEAD_SESSION_MS = 3_000L
+/** Music playing with flat bars for this long means the effect went dead. */
+private const val RECOVER_AFTER_MS = 2_000L
 
 enum class VisualizerStatus {
     /** No visualizer widget on the home screen, or the launcher is stopped. */
@@ -67,33 +73,32 @@ enum class VisualizerStatus {
  */
 @Stable
 class VisualizerState internal constructor() {
-
-    /** 0f..1f per band, low frequencies on the left. Exactly 0f when silent. */
+    /** 0f..1f per band: treble at both edges, bass in the centre. Exactly 0f when silent. */
     var bands by mutableStateOf(FloatArray(VISUALIZER_BANDS))
-        internal set
+    internal set
 
     /** Slowly falling copy of [bands], drawn as peak-hold dots. */
     var peaks by mutableStateOf(FloatArray(VISUALIZER_BANDS))
-        internal set
+    internal set
 
-    /** Smoothed 20-120 Hz energy, drives the GLOW background. */
+    /** Smoothed bass energy, drives the GLOW background. */
     var bass by mutableFloatStateOf(0f)
-        internal set
+    internal set
 
     var status by mutableStateOf(VisualizerStatus.IDLE)
-        internal set
+    internal set
 
     /** True when the FFT is dead on this device and bands come from PCM instead. */
     var waveformFallback by mutableStateOf(false)
-        internal set
+    internal set
 
-    /** MediaProjection capture is running and feeding the bands. */
+    /** MediaProjection capture is running and feeding the bands (opt-in, unused by default). */
     var projectionActive by mutableStateOf(false)
-        internal set
+    internal set
 
-    /** Session capture produced nothing while music plays: offer projection. */
+    /** Never set: the share-screen prompt is no longer offered automatically. */
     var projectionNeeded by mutableStateOf(false)
-        internal set
+    internal set
 
     /** Requests RECORD_AUDIO; wired up by [rememberVisualizerState]. */
     internal var requestAudio: () -> Unit = {}
@@ -123,267 +128,244 @@ private const val PLAYER_STATE_STARTED = 2
 /**
  * Reads playback through the platform [Visualizer].
  *
- * Session 0 (the global output mix) works on stock Android but is blocked
- * outright on Nothing OS, where players render through AAudio on their own
- * dynamic session. So a playback callback watches for a STARTED USAGE_MEDIA
- * player and re-attaches the effect to that player's session id, falling back
- * to a PCM read of the waveform if the FFT stays silent.
+ * Session 0 (the global output mix) is the primary source. If it goes quiet
+ * while music is playing, [recover] re-opens the effect and rotates through
+ * session 0 and any per-app session ids the platform exposes, so a dead effect
+ * heals itself instead of staying flat until the app restarts.
  */
 private class SessionCapture(private val context: Context) {
-
     private val audioManager = context.getSystemService(AudioManager::class.java)
-    private val targets = FloatArray(VISUALIZER_BANDS)
+        private val targets = FloatArray(VISUALIZER_BANDS)
+        private var visualizer: Visualizer? = null
+            private var attachedSession = -1
+            private var rotation = 0
+            private var waveform = ByteArray(0)
+            private var waveformSize = 0
 
-    private var visualizer: Visualizer? = null
-    private var attachedSession = 0
-    private var waveform = ByteArray(0)
-    private var waveformSize = 0
+            @Volatile
+            private var lastFrameNanos = 0L
 
-    @Volatile
-    private var lastFrameNanos = 0L
+            @Volatile
+            private var lastWaveformNanos = 0L
 
-    @Volatile
-    private var lastWaveformNanos = 0L
+            @Volatile
+            private var lastLogMs = 0L
 
-    @Volatile
-    private var listening = false
+            @Volatile
+            var waveformFallback = false
+            private set
 
-    @Volatile
-    var waveformFallback = false
-        private set
+            private val fftListener = object : Visualizer.OnDataCaptureListener {
+                override fun onWaveFormDataCapture(
+                    visualizer: Visualizer?,
+                    waveform: ByteArray?,
+                    samplingRate: Int,
+                ) {
+                    if (waveform != null) storeWaveform(waveform)
+                }
 
-    @Volatile
-    var attachedToApp = false
-        private set
-
-    private val playbackCallback = object : AudioManager.AudioPlaybackCallback() {
-        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) {
-            val media = configs.firstOrNull(::isPlayingMedia)
-            if (media == null) {
-                // Nothing is playing: drop a dead app session and go back to the
-                // output mix so the next track is picked up again.
-                if (attachedToApp) openSession(0)
-                return
+                override fun onFftDataCapture(
+                    visualizer: Visualizer?,
+                    fft: ByteArray?,
+                    samplingRate: Int,
+                ) {
+                    if (fft == null || fft.size < 32) return
+                        update(fft, samplingRate)
+                }
             }
-            val sessionId = sessionIdOf(media) ?: return
-            if (sessionId != attachedSession) attach(sessionId)
-        }
-    }
 
-    private val fftListener = object : Visualizer.OnDataCaptureListener {
-        override fun onWaveFormDataCapture(
-            visualizer: Visualizer?,
-            waveform: ByteArray?,
-            samplingRate: Int,
-        ) {
-            if (waveform != null) storeWaveform(waveform)
-        }
-
-        override fun onFftDataCapture(
-            visualizer: Visualizer?,
-            fft: ByteArray?,
-            samplingRate: Int,
-        ) {
-            if (fft == null || fft.size < 32) return
-            update(fft, samplingRate)
-        }
-    }
-
-    @Synchronized
-    fun start(): VisualizerStatus {
-        release()
-        if (!hasAudioPermission(context)) return VisualizerStatus.NO_PERMISSION
-        val opened = openSession(0)
-        // Prefer a real app session when one is readable. A failed attach leaves
-        // the output-mix attachment untouched.
-        attachToActiveMedia()
-        if (!listening && audioManager != null) {
-            val handler = Handler(Looper.getMainLooper())
-            listening = runCatching {
-                audioManager.registerAudioPlaybackCallback(playbackCallback, handler)
-            }.isSuccess
-        }
-        return if (opened || visualizer != null) VisualizerStatus.RUNNING else VisualizerStatus.UNAVAILABLE
-    }
-
-    @Synchronized
-    fun stop() {
-        release()
-        if (listening && audioManager != null) {
-            runCatching { audioManager.unregisterAudioPlaybackCallback(playbackCallback) }
-        }
-        listening = false
-    }
-
-    /** Copies the newest bands, or silence when no frame is recent. */
-    @Synchronized
-    fun copyInto(out: FloatArray) {
-        val last = lastFrameNanos
-        if (last == 0L || System.nanoTime() - last > CAPTURE_STALE_NANOS) {
-            out.fill(0f)
-        } else {
-            targets.copyInto(out)
-        }
-    }
-
-    private fun release() {
-        val session = visualizer
-        visualizer = null
-        attachedSession = -1
-        attachedToApp = false
-        targets.fill(0f)
-        waveformSize = 0
-        lastFrameNanos = 0L
-        lastWaveformNanos = 0L
-        waveformFallback = false
-        if (session != null) {
-            runCatching { session.setEnabled(false) }
-            runCatching { session.release() }
-        }
-    }
-
-    /** Session 0 first: it needs no per-app lookup and works on stock Android. */
-    @Synchronized
-    private fun attachToActiveMedia(): Boolean {
-        val manager = audioManager ?: return false
-        val configs = runCatching { manager.activePlaybackConfigurations }.getOrNull() ?: return false
-        for (config in configs) {
-            if (!isPlayingMedia(config)) continue
-            val sessionId = sessionIdOf(config) ?: continue
-            if (openSession(sessionId)) return true
-        }
-        return false
-    }
-
-    @Synchronized
-    private fun attach(sessionId: Int) {
-        if (sessionId <= 0 || sessionId == attachedSession) return
-        openSession(sessionId)
-    }
-
-    @Synchronized
-    private fun openSession(sessionId: Int): Boolean {
-        val session = runCatching { Visualizer(sessionId) }.onFailure {
-            Log.e(TAG, "Visualizer($sessionId) refused", it)
-        }.getOrNull() ?: return false
-        if (!configure(session)) {
-            runCatching { session.release() }
-            return false
-        }
-        val previous = visualizer
-        visualizer = session
-        attachedSession = sessionId
-        attachedToApp = sessionId != 0
-        lastFrameNanos = 0L
-        if (previous != null && previous !== session) {
-            runCatching { previous.setEnabled(false) }
-            runCatching { previous.release() }
-        }
-        return true
-    }
-
-    private fun configure(session: Visualizer): Boolean = try {
-        val size = Visualizer.getCaptureSizeRange().last()
-        session.setCaptureSize(size)
-        // Without normalized scaling a lot of devices report tiny raw
-        // magnitudes that sit under any sane dB floor and look flat.
-        runCatching { session.setScalingMode(Visualizer.SCALING_MODE_NORMALIZED) }
-        runCatching { session.setMeasurementMode(Visualizer.MEASUREMENT_MODE_NONE) }
-        waveform = ByteArray(size)
-        waveformSize = 0
-        session.setDataCaptureListener(
-            // The platform caps capture near 20 Hz; the frame loop interpolates
-            // between frames at the display refresh rate.
-            fftListener,
-            Visualizer.getMaxCaptureRate(),
-            true,
-            true,
-        )
-        val enabled = session.setEnabled(true)
-        if (enabled != Visualizer.SUCCESS) {
-            Log.e(TAG, "Visualizer refused to enable: $enabled")
-            false
-        } else {
-            true
-        }
-    } catch (e: Exception) {
-        Log.e(TAG, "Visualizer failed to configure", e)
-        false
-    }
-
-    @Synchronized
-    private fun storeWaveform(samples: ByteArray) {
-        val size = minOf(samples.size, waveform.size)
-        if (size <= 0) return
-        samples.copyInto(waveform, 0, 0, size)
-        waveformSize = size
-        lastWaveformNanos = System.nanoTime()
-    }
-
-    @Synchronized
-    private fun update(fft: ByteArray, samplingRate: Int) {
-        val rate = if (samplingRate > 0) samplingRate else 44_100
-        // Some HALs report a clean all-zero FFT while audio plays; the waveform
-        // still carries PCM, so run it through the same band analyzer.
-        if (fft.all { it == 0.toByte() }) {
-            if (updateFromWaveform(rate)) {
-                waveformFallback = true
-                lastFrameNanos = System.nanoTime()
+            @Synchronized
+            fun start(): VisualizerStatus {
+                release()
+                if (!hasAudioPermission(context)) return VisualizerStatus.NO_PERMISSION
+                    var opened = openSession(0)
+                    if (!opened) {
+                        for (id in activeSessionIds()) {
+                            if (openSession(id)) {
+                                opened = true
+                                break
+                            }
+                        }
+                    }
+                    return if (opened) VisualizerStatus.RUNNING else VisualizerStatus.UNAVAILABLE
             }
-            return
-        }
-        waveformFallback = false
-        if (BandAnalyzer.fromVisualizerFft(fft, rate, targets)) {
-            lastFrameNanos = System.nanoTime()
-        }
-    }
 
-    private fun updateFromWaveform(rate: Int): Boolean {
-        val size = waveformSize
-        if (size < 64 || Integer.bitCount(size) != 1) return false
-        if (System.nanoTime() - lastWaveformNanos > CAPTURE_STALE_NANOS) return false
-        val samples = FloatArray(size)
-        var power = 0f
-        for (i in 0 until size) {
-            // 8-bit unsigned PCM centred on 128.
-            val sample = ((waveform[i].toInt() and 0xFF) - 128) / 128f
-            samples[i] = sample
-            power += sample * sample
-        }
-        if (power / size < WAVEFORM_SILENCE_POWER) return false
-        // The waveform is a mono mix, so mirror its bands into both halves.
-        val half = FloatArray(HALF_BANDS)
-        if (!BandAnalyzer.fromPcmChannel(samples, rate, half, offset = 0, reversed = false)) {
-            return false
-        }
-        BandAnalyzer.mirrorCenterOut(half, targets)
-        return true
-    }
+            @Synchronized
+            fun stop() {
+                release()
+            }
+
+            /**
+             * Re-opens the effect, rotating through candidate sessions. Returns true
+             * when an effect is attached afterwards.
+             */
+            @Synchronized
+            fun recover(): Boolean {
+                if (!hasAudioPermission(context)) return false
+                    val candidates = (listOf(0) + activeSessionIds()).distinct()
+                    rotation = (rotation + 1) % candidates.size
+                    val session = candidates[rotation]
+                    Log.i(TAG, "Recovering: re-opening session $session (candidates=$candidates)")
+                    openSession(session)
+                    return visualizer != null
+            }
+
+            /** Copies the newest bands, or silence when no frame is recent. */
+            @Synchronized
+            fun copyInto(out: FloatArray) {
+                val last = lastFrameNanos
+                if (last == 0L || System.nanoTime() - last > CAPTURE_STALE_NANOS) {
+                    out.fill(0f)
+                } else {
+                    targets.copyInto(out)
+                }
+            }
+
+            private fun release() {
+                val session = visualizer
+                visualizer = null
+                attachedSession = -1
+                targets.fill(0f)
+                waveformSize = 0
+                lastFrameNanos = 0L
+                lastWaveformNanos = 0L
+                waveformFallback = false
+                if (session != null) {
+                    runCatching { session.setEnabled(false) }
+                    runCatching { session.release() }
+                }
+            }
+
+            private fun activeSessionIds(): List<Int> {
+                val manager = audioManager ?: return emptyList()
+                val configs = runCatching { manager.activePlaybackConfigurations }.getOrNull()
+                ?: return emptyList()
+                return configs.filter(::isPlayingMedia).mapNotNull(::sessionIdOf).distinct()
+            }
+
+            /** Releases whatever is attached first, then opens [sessionId] from a clean slate. */
+            @Synchronized
+            private fun openSession(sessionId: Int): Boolean {
+                release()
+                val session = runCatching { Visualizer(sessionId) }.onFailure {
+                    Log.e(TAG, "Visualizer($sessionId) refused", it)
+                }.getOrNull() ?: return false
+                if (!configure(session)) {
+                    runCatching { session.release() }
+                    return false
+                }
+                visualizer = session
+                attachedSession = sessionId
+                Log.i(TAG, "Visualizer attached to session $sessionId")
+                return true
+            }
+
+            private fun configure(session: Visualizer): Boolean = try {
+                // Session 0 is a shared effect: a fresh handle can already report
+                // STATE_ENABLED, and setCaptureSize() throws unless it is INITIALIZED.
+                if (session.enabled) {
+                    val result = session.setEnabled(false)
+                    Log.i(TAG, "Effect was already enabled, disable -> $result")
+                }
+                // A failed resize must not abort setup: use whatever size the effect has.
+                runCatching { session.setCaptureSize(Visualizer.getCaptureSizeRange().last()) }
+                .onFailure { Log.w(TAG, "setCaptureSize failed, keeping current size", it) }
+                val size = session.captureSize
+                runCatching { session.setScalingMode(Visualizer.SCALING_MODE_NORMALIZED) }
+                runCatching { session.setMeasurementMode(Visualizer.MEASUREMENT_MODE_NONE) }
+                waveform = ByteArray(size)
+                waveformSize = 0
+                session.setDataCaptureListener(fftListener, Visualizer.getMaxCaptureRate(), true, true)
+                val enabled = session.setEnabled(true)
+                Log.i(TAG, "setEnabled(true) -> $enabled (0=ok, -2=already exists, -3=invalid op), captureSize=$size")
+                enabled == Visualizer.SUCCESS
+            } catch (e: Exception) {
+                Log.e(TAG, "Visualizer failed to configure", e)
+                false
+            }
+
+            @Synchronized
+            private fun storeWaveform(samples: ByteArray) {
+                val size = minOf(samples.size, waveform.size)
+                if (size <= 0) return
+                    samples.copyInto(waveform, 0, 0, size)
+                    waveformSize = size
+                    lastWaveformNanos = System.nanoTime()
+            }
+
+            @Synchronized
+            private fun update(fft: ByteArray, samplingRate: Int) {
+                // BandAnalyzer normalizes the milliHertz rate the Visualizer reports.
+                val allZero = fft.all { it == 0.toByte() }
+                if (allZero) {
+                    if (updateFromWaveform(samplingRate)) {
+                        waveformFallback = true
+                        lastFrameNanos = System.nanoTime()
+                    }
+                } else {
+                    waveformFallback = false
+                    if (BandAnalyzer.fromVisualizerFft(fft, samplingRate, targets)) {
+                        lastFrameNanos = System.nanoTime()
+                    }
+                }
+                logStats(fft, samplingRate, allZero)
+            }
+
+            private fun logStats(fft: ByteArray, samplingRate: Int, allZero: Boolean) {
+                val now = System.currentTimeMillis()
+                if (now - lastLogMs < 2_000L) return
+                    lastLogMs = now
+                    var peak = 0
+                    for (b in fft) peak = maxOf(peak, abs(b.toInt()))
+                        var maxBand = 0f
+                        for (t in targets) if (t > maxBand) maxBand = t
+                            Log.i(
+                                TAG,
+                                "session=$attachedSession rate=$samplingRate fftBytes=${fft.size} " +
+                                "fftPeak=$peak allZero=$allZero maxBand=$maxBand fallback=$waveformFallback",
+                            )
+            }
+
+            private fun updateFromWaveform(samplingRate: Int): Boolean {
+                val size = waveformSize
+                if (size < 64 || Integer.bitCount(size) != 1) return false
+                    if (System.nanoTime() - lastWaveformNanos > CAPTURE_STALE_NANOS) return false
+                        val samples = FloatArray(size)
+                        var power = 0f
+                        for (i in 0 until size) {
+                            // 8-bit unsigned PCM centred on 128.
+                            val sample = ((waveform[i].toInt() and 0xFF) - 128) / 128f
+                            samples[i] = sample
+                            power += sample * sample
+                        }
+                        if (power / size < WAVEFORM_SILENCE_POWER) return false
+                            // The waveform is a mono mix, so mirror its bands into both halves.
+                            val half = FloatArray(HALF_BANDS)
+                            if (!BandAnalyzer.fromPcmChannel(samples, samplingRate, half, offset = 0, reversed = false)) {
+                                return false
+                            }
+                            BandAnalyzer.mirrorCenterOut(half, targets)
+                            return true
+            }
 }
 
 /**
  * Whether the configuration is a started media player.
  *
  * `getPlayerState()` is stripped from the public SDK, so it is probed
- * reflectively; an unknown state counts as playing because the callback only
- * fires on player transitions.
+ * reflectively; an unknown state counts as playing.
  */
 private fun isPlayingMedia(config: AudioPlaybackConfiguration): Boolean {
     if (config.audioAttributes.usage !in MEDIA_USAGES) return false
-    val state = runCatching {
-        config.javaClass.getMethod("getPlayerState").invoke(config) as? Int
-    }.getOrNull()
-    return state == null || state == PLAYER_STATE_STARTED
+        val state = runCatching {
+            config.javaClass.getMethod("getPlayerState").invoke(config) as? Int
+        }.getOrNull()
+        return state == null || state == PLAYER_STATE_STARTED
 }
 
 /**
- * A player's audio session id.
- *
- * The public [AudioPlaybackConfiguration] surface has no accessor at all —
- * audio session ids are not part of the app SDK — so the hidden accessor and
- * field are probed and simply fail closed when the platform hides them.
- * Nothing here is load-bearing: when it returns null the engine keeps session 0
- * and the projection path takes over.
+ * A player's audio session id, probed through hidden accessors that simply
+ * fail closed when the platform hides them. Only used as a recovery candidate.
  */
 private fun sessionIdOf(config: AudioPlaybackConfiguration): Int? {
     runCatching {
@@ -402,8 +384,8 @@ private fun sessionIdOf(config: AudioPlaybackConfiguration): Int? {
 }
 
 internal fun hasAudioPermission(context: Context): Boolean =
-    ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-        PackageManager.PERMISSION_GRANTED
+ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+PackageManager.PERMISSION_GRANTED
 
 private fun Context.findLifecycleOwner(): LifecycleOwner? = when (this) {
     is LifecycleOwner -> this
@@ -435,6 +417,7 @@ fun rememberVisualizerState(enabled: Boolean): VisualizerState {
     ) { permissionTick++ }
     state.requestAudio = { permissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
 
+    // Opt-in only: nothing in the widget offers this automatically any more.
     val projectionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
@@ -484,14 +467,14 @@ fun rememberVisualizerState(enabled: Boolean): VisualizerState {
         }
         state.status = status
         if (status != VisualizerStatus.RUNNING) state.reset()
-        onDispose {
-            capture.stop()
-            state.waveformFallback = false
-            state.reset()
-        }
+            onDispose {
+                capture.stop()
+                state.waveformFallback = false
+                state.reset()
+            }
     }
 
-    // The projection service outlives the widget unless it is torn down here.
+    // A leftover projection service (from an earlier opt-in) is torn down with the widget.
     DisposableEffect(enabled) {
         if (!enabled) {
             PlaybackCaptureService.stop(context)
@@ -500,60 +483,76 @@ fun rememberVisualizerState(enabled: Boolean): VisualizerState {
         onDispose {}
     }
 
-    // Decides when system capture is worth offering: the session is dead but
-    // something is actually playing.
-    LaunchedEffect(enabled) {
-        if (!enabled) return@LaunchedEffect
-        val audioManager = context.getSystemService(AudioManager::class.java)
-        var silentSince = 0L
-        while (true) {
-            delay(1_000L)
-            state.projectionActive = ProjectionAudio.running
-            val musicActive = audioManager?.isMusicActive == true
-            val hasSignal = state.bands.any { it > 0.02f }
-            if (!musicActive || hasSignal) {
-                silentSince = 0L
-            } else if (silentSince == 0L) {
-                silentSince = System.currentTimeMillis()
+    // Watchdog: music is playing but the bars have been flat, so the effect is
+    // probably dead (route change, focus change, HAL hiccup). Re-open it.
+    LaunchedEffect(capturing) {
+        if (!capturing) return@LaunchedEffect
+            val audioManager = context.getSystemService(AudioManager::class.java)
+            var silentSince = 0L
+            while (true) {
+                delay(1_000L)
+                state.projectionActive = ProjectionAudio.running
+                val musicActive = audioManager?.isMusicActive == true
+                val hasSignal = state.bands.any { it > 0.02f }
+                if (!musicActive || hasSignal) {
+                    silentSince = 0L
+                    continue
+                }
+                val now = System.currentTimeMillis()
+                if (silentSince == 0L) {
+                    silentSince = now
+                } else if (now - silentSince > RECOVER_AFTER_MS) {
+                    val attached = capture.recover()
+                    if (attached && state.status == VisualizerStatus.UNAVAILABLE) {
+                        state.status = VisualizerStatus.RUNNING
+                    }
+                    silentSince = now
+                }
             }
-            val deadSession = silentSince != 0L &&
-                System.currentTimeMillis() - silentSince > DEAD_SESSION_MS
-            state.projectionNeeded = !state.projectionActive &&
-                (state.status == VisualizerStatus.UNAVAILABLE || deadSession)
-        }
     }
 
     LaunchedEffect(capturing) {
         if (!capturing) return@LaunchedEffect
-        val targets = FloatArray(VISUALIZER_BANDS)
-        val current = FloatArray(VISUALIZER_BANDS)
-        val peaks = FloatArray(VISUALIZER_BANDS)
-        while (true) {
-            withFrameNanos {
-                // Projection capture wins when it has a fresh frame.
-                if (!ProjectionAudio.copyInto(targets)) capture.copyInto(targets)
-                for (i in 0 until VISUALIZER_BANDS) {
-                    val now = current[i]
-                    val target = targets[i]
-                    val step = if (target > now) ATTACK else DECAY
-                    val next = now + (target - now) * step
-                    current[i] = if (next < SNAP_EPSILON) 0f else next
-                    peaks[i] = if (current[i] >= peaks[i]) {
-                        current[i]
-                    } else {
-                        (peaks[i] - PEAK_FALL).coerceAtLeast(0f)
-                    }
+            val targets = FloatArray(VISUALIZER_BANDS)
+            val current = FloatArray(VISUALIZER_BANDS)
+            val peaks = FloatArray(VISUALIZER_BANDS)
+            var autoPeak = 0f
+            while (true) {
+                withFrameNanos {
+                    // Projection capture wins when it has a fresh frame (opt-in only).
+                    if (!ProjectionAudio.copyInto(targets)) capture.copyInto(targets)
+
+                        // Auto-gain: track the recent loudest band and scale to it.
+                        var frameMax = 0f
+                        for (t in targets) if (t > frameMax) frameMax = t
+                            autoPeak = if (frameMax > autoPeak) frameMax else autoPeak * AGC_RELEASE
+                            val gain = if (autoPeak > AGC_GATE) {
+                                (AGC_TARGET / autoPeak).coerceIn(AGC_MIN_GAIN, AGC_MAX_GAIN)
+                            } else {
+                                1f
+                            }
+
+                            for (i in 0 until VISUALIZER_BANDS) {
+                                val now = current[i]
+                                val target = (targets[i] * gain).coerceIn(0f, 1f)
+                                val step = if (target > now) ATTACK else DECAY
+                                val next = now + (target - now) * step
+                                current[i] = if (next < SNAP_EPSILON) 0f else next
+                                peaks[i] = if (current[i] >= peaks[i]) {
+                                    current[i]
+                                } else {
+                                    (peaks[i] - PEAK_FALL).coerceAtLeast(0f)
+                                }
+                            }
+                            state.bands = current.copyOf()
+                            state.peaks = peaks.copyOf()
+                            // Treble at the edges, bass in the middle: the four centre bands.
+                            var lowSum = 0f
+                            for (i in 18..21) lowSum += current[i]
+                                state.bass = lowSum / 4f
                 }
-                state.bands = current.copyOf()
-                state.peaks = peaks.copyOf()
-                // Stereo layout is treble at the edges, bass in the middle:
-                // the two centre bass bands of each channel.
-                var lowSum = 0f
-                for (i in 18..21) lowSum += current[i]
-                state.bass = lowSum / 4f
+                state.waveformFallback = capture.waveformFallback
             }
-            state.waveformFallback = capture.waveformFallback
-        }
     }
 
     DisposableEffect(Unit) {
