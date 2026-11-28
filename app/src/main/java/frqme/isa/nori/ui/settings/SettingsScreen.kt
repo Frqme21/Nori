@@ -66,6 +66,7 @@ import frqme.isa.nori.R
 import frqme.isa.nori.ui.glass.NoriGlassCard
 import frqme.isa.nori.belt.TiltDirection
 import frqme.isa.nori.iconpack.IconPackInfo
+import frqme.isa.nori.settings.DrawerStyle
 import frqme.isa.nori.settings.IconPackStyle
 import frqme.isa.nori.settings.LauncherSettings
 import kotlin.math.roundToInt
@@ -78,6 +79,8 @@ fun SettingsScreen(
     accent: Color = Color.White,
     onBack: () -> Unit,
     onBeltSideToggle: () -> Unit,
+    onDrawerStyleChange: (DrawerStyle) -> Unit,
+    onAutoOpenKeyboardToggle: () -> Unit,
     onHomeIconsToggle: () -> Unit,
     onSwipeDownNotificationsToggle: () -> Unit,
     onDockVisibleToggle: () -> Unit,
@@ -209,6 +212,55 @@ fun SettingsScreen(
                         checked = settings.beltSide == TiltDirection.LEFT,
                         accent = accent,
                         onToggle = onBeltSideToggle,
+                    )
+                    SettingsDivider()
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        SettingsIcon(Icons.Rounded.GridView)
+                        Spacer(Modifier.width(14.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "Drawer style",
+                                color = Color.White.copy(alpha = 0.92f),
+                                fontSize = 15.sp,
+                            )
+                            Text(
+                                text = when (settings.drawerStyle) {
+                                    DrawerStyle.SPOTLIGHT -> "Floating command palette"
+                                    DrawerStyle.CATEGORIES -> "Nothing-style category folders"
+                                    DrawerStyle.GRID -> "Dense all-apps grid"
+                                },
+                                color = Color.White.copy(alpha = 0.46f),
+                                fontSize = 11.sp,
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            DrawerStyle.entries.forEach { style ->
+                                GlassChip(
+                                    label = style.label,
+                                    active = settings.drawerStyle == style,
+                                    compact = true,
+                                    onClick = { onDrawerStyleChange(style) },
+                                )
+                            }
+                        }
+                    }
+                    SettingsDivider()
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.Tune,
+                        title = "Auto-open keyboard",
+                        subtitle = if (settings.autoOpenKeyboard) {
+                            "Focus drawer search on open"
+                        } else {
+                            "Tap search to type"
+                        },
+                        checked = settings.autoOpenKeyboard,
+                        accent = accent,
+                        onToggle = onAutoOpenKeyboardToggle,
                     )
                     SettingsDivider()
                     SettingsToggleRow(
@@ -555,6 +607,7 @@ private fun accentSliderColors(accent: Color) = SliderDefaults.colors(
 private fun GlassChip(
     label: String,
     active: Boolean,
+    compact: Boolean = false,
     onClick: () -> Unit,
 ) {
     Box(
@@ -570,7 +623,10 @@ private fun GlassChip(
                 RoundedCornerShape(50),
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(
+                horizontal = if (compact) 9.dp else 14.dp,
+                vertical = if (compact) 6.dp else 8.dp,
+            ),
     ) {
         Text(
             text = label,

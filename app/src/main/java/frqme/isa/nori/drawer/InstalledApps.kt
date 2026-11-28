@@ -86,6 +86,10 @@ fun rememberInstalledApps(
                             isAdaptive = isAdaptive,
                             adaptiveBackground = adaptiveBg,
                             adaptiveForeground = adaptiveFg,
+                            category = AppCategories.from(
+                                packageName,
+                                resolveInfo.activityInfo.applicationInfo,
+                            ),
                         )
                     }.getOrNull()
                 }

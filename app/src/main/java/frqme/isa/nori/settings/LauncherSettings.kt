@@ -17,6 +17,15 @@ enum class IconPackStyle(
     THEMED("Themed"),
 }
 
+/** How the all-apps drawer presents itself. */
+enum class DrawerStyle(
+    val label: String,
+) {
+    GRID("All Apps"),
+    CATEGORIES("Categories"),
+    SPOTLIGHT("Spotlight"),
+}
+
 /** Launcher-wide preferences, kept separate from the dock editor draft. */
 data class LauncherSettings(
     val beltSide: TiltDirection = TiltDirection.RIGHT,
@@ -32,6 +41,8 @@ data class LauncherSettings(
     /** Default home icon size in dp (used for home screen icons). */
     val homeIconSize: Float = 48f,
     val swipeDownNotifications: Boolean = true,
+    val drawerStyle: DrawerStyle = DrawerStyle.GRID,
+    val autoOpenKeyboard: Boolean = true,
 )
 
 class LauncherSettingsStore(context: Context) {
@@ -48,6 +59,9 @@ class LauncherSettingsStore(context: Context) {
         val iconPack = IconPackStyle.entries.firstOrNull {
             it.name == prefs.getString("iconPack", IconPackStyle.SYSTEM.name)
         } ?: IconPackStyle.SYSTEM
+        val drawerStyle = runCatching {
+            DrawerStyle.valueOf(prefs.getString("drawerStyle", DrawerStyle.GRID.name)!!)
+        }.getOrDefault(DrawerStyle.GRID)
         return LauncherSettings(
             beltSide = side,
             dockVisible = prefs.getBoolean("dockVisible", true),
@@ -63,6 +77,8 @@ class LauncherSettingsStore(context: Context) {
             homeIconsEnabled = prefs.getBoolean("homeIconsEnabled", false),
             homeIconSize = prefs.getFloat("homeIconSize", 48f).coerceIn(28f, 80f),
             swipeDownNotifications = prefs.getBoolean("swipeDownNotifications", true),
+            drawerStyle = drawerStyle,
+            autoOpenKeyboard = prefs.getBoolean("autoOpenKeyboard", true),
         )
     }
 
@@ -78,6 +94,8 @@ class LauncherSettingsStore(context: Context) {
             .putBoolean("homeIconsEnabled", settings.homeIconsEnabled)
             .putFloat("homeIconSize", settings.homeIconSize.coerceIn(28f, 80f))
             .putBoolean("swipeDownNotifications", settings.swipeDownNotifications)
+            .putString("drawerStyle", settings.drawerStyle.name)
+            .putBoolean("autoOpenKeyboard", settings.autoOpenKeyboard)
             .apply()
         saved = settings
     }

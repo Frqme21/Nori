@@ -2,6 +2,8 @@ package frqme.isa.nori.ui
 
 import androidx.core.view.WindowCompat
 import android.app.Activity
+import android.content.Intent
+import android.provider.Settings as AndroidSettings
 import android.net.Uri
 import android.graphics.Rect
 import android.content.Context
@@ -113,6 +115,7 @@ import frqme.isa.nori.homeicons.fits
 import frqme.isa.nori.homeicons.nextFreeIconPosition
 import frqme.isa.nori.homeicons.rememberHomeIconStore
 import frqme.isa.nori.settings.rememberLauncherSettingsStore
+import frqme.isa.nori.settings.DrawerStyle
 import frqme.isa.nori.settings.IconPackStyle
 import frqme.isa.nori.ui.glass.NoriGlassCard
 import frqme.isa.nori.ui.home.DockEditOverlay
@@ -215,6 +218,8 @@ fun NoriLauncherRoot(
                         ls.put("homeIconsEnabled", sObj.homeIconsEnabled)
                         ls.put("homeIconSize", sObj.homeIconSize.toDouble())
                         ls.put("swipeDownNotifications", sObj.swipeDownNotifications)
+                        ls.put("drawerStyle", sObj.drawerStyle.name)
+                        ls.put("autoOpenKeyboard", sObj.autoOpenKeyboard)
                         rice.put("launcherSettings", ls)
                         // home icons
                         val hiPrefs = context.getSharedPreferences("nori_home_icons", Context.MODE_PRIVATE)
@@ -290,6 +295,10 @@ fun NoriLauncherRoot(
                                     homeIconsEnabled = ls.optBoolean("homeIconsEnabled", false),
                                     homeIconSize = ls.optDouble("homeIconSize", 48.0).toFloat(),
                                     swipeDownNotifications = ls.optBoolean("swipeDownNotifications", true),
+                                    drawerStyle = runCatching {
+                                        DrawerStyle.valueOf(ls.optString("drawerStyle", "GRID"))
+                                    }.getOrDefault(DrawerStyle.GRID),
+                                    autoOpenKeyboard = ls.optBoolean("autoOpenKeyboard", true),
                                 )
                                 settingsStore.save(newSettings)
                             }
@@ -1190,6 +1199,8 @@ fun NoriLauncherRoot(
                 hazeState = hazeState,
                 controller = drawerController,
                 onDismiss = { drawerController.close() },
+                style = settings.drawerStyle,
+                autoOpenKeyboard = settings.autoOpenKeyboard,
                 onAddToHome = { pkg ->
                     val current = homeIconStore.saved
                     if (current.any { it.packageName == pkg && !it.isFolder }) return@AppDrawer
@@ -1199,13 +1210,28 @@ fun NoriLauncherRoot(
                     val pos = nextFreeIconPosition(current, blocked) ?: return@AppDrawer
                     homeIconStore.save(current + HomeIconItem(packageName = pkg, column = pos.first, row = pos.second))
                 },
-                onCreateFolder = {
-                    val current = homeIconStore.saved
-                    val blocked = widgetStore.saved.flatMap { w ->
-                        (0 until w.width).flatMap { dx -> (0 until w.height).map { dy -> (w.column + dx) to (w.row + dy) } }
-                    }.toSet()
-                    val pos = nextFreeIconPosition(current, blocked) ?: return@AppDrawer
-                    homeIconStore.save(current + HomeIconItem(packageName = "", column = pos.first, row = pos.second, isFolder = true, folderName = "Folder", folderPackages = emptyList()))
+                onAddToDock = { pkg ->
+                    val current = dockStore.saved
+                    val packages = (listOf(pkg) + current.packages.filter { it != pkg }).take(7)
+                    dockStore.save(current.copy(packages = packages))
+                },
+                onAppInfo = { pkg ->
+                    runCatching {
+                        context.startActivity(
+                            Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                                .setData(Uri.parse("package:$pkg"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
+                },
+                onUninstall = { pkg ->
+                    runCatching {
+                        context.startActivity(
+                            Intent(Intent.ACTION_DELETE)
+                                .setData(Uri.parse("package:$pkg"))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                        )
+                    }
                 },
                 modifier = Modifier.fillMaxSize(),
                 interactive = drawerController.phase == DrawerPhase.OPEN,
@@ -1488,6 +1514,14 @@ fun NoriLauncherRoot(
                 accent = accent,
                 onBack = { settingsOpen = false },
                 onBeltSideToggle = { flipBeltSide() },
+                onDrawerStyleChange = { style ->
+                    settingsStore.save(settingsStore.saved.copy(drawerStyle = style))
+                },
+                onAutoOpenKeyboardToggle = {
+                    settingsStore.save(
+                        settingsStore.saved.copy(autoOpenKeyboard = !settings.autoOpenKeyboard),
+                    )
+                },
                 onHomeIconsToggle = {
                     settingsStore.save(settingsStore.saved.copy(homeIconsEnabled = !settings.homeIconsEnabled))
                 },

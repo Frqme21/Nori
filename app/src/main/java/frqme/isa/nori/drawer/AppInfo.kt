@@ -20,6 +20,7 @@ data class AppInfo(
     val isAdaptive: Boolean = false,
     val adaptiveBackground: ImageBitmap? = null,
     val adaptiveForeground: ImageBitmap? = null,
+    val category: AppCategory = AppCategory.TOOLS,
 ) {
     val searchKey: String = "$label $packageName".lowercase(Locale.getDefault())
 
