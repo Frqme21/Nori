@@ -36,6 +36,7 @@ enum class WallpaperSwitcherStyle(
     HEX_S_CURVE("Hex S-Curve", "Hex S", "Honeycomb S-curve with focal scale"),
     ORBIT_ARC("Orbit Arc", "Orbit", "Thumb-reachable semicircular arc"),
     DEPTH_DECK("Depth Deck", "Depth", "3D coverflow card stack"),
+    ARC_TICKER("Arc Ticker", "Arc", "Bottom ticker with the active wallpaper arced to center"),
 }
 
 /** Launcher-wide preferences, kept separate from the dock editor draft. */

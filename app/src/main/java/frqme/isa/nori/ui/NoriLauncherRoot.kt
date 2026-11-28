@@ -105,6 +105,7 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import frqme.isa.nori.audio.hasAudioPermission
 import frqme.isa.nori.audio.rememberVisualizerState
+import frqme.isa.nori.belt.ArcTickerSwitcher
 import frqme.isa.nori.belt.BeltPhase
 import frqme.isa.nori.belt.BeltRail
 import frqme.isa.nori.belt.DepthDeckSwitcher
@@ -1458,6 +1459,15 @@ fun NoriLauncherRoot(
                     )
 
                     WallpaperSwitcherStyle.DEPTH_DECK -> DepthDeckSwitcher(
+                        presets = visiblePresets,
+                        activeIndex = activeVisibleIndex,
+                        accent = accent,
+                        onActiveIndexChange = { index -> changeActive(index) },
+                        onSelect = { index, origin -> commitSelection(index, origin) },
+                        modifier = switcherModifier,
+                    )
+
+                    WallpaperSwitcherStyle.ARC_TICKER -> ArcTickerSwitcher(
                         presets = visiblePresets,
                         activeIndex = activeVisibleIndex,
                         accent = accent,

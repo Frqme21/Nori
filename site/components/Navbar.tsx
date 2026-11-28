@@ -40,7 +40,7 @@ export default function Navbar() {
 
         <div className={`${island} gap-2 px-2`}>
           <span className="hidden font-mono text-[10px] uppercase tracking-[0.16em] text-seafoam-dim lg:inline">
-            v1.0.1
+            v1.0.2
           </span>
           <a
             href={APK_URL}

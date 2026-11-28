@@ -3,11 +3,15 @@ package frqme.isa.nori.belt
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Box
@@ -29,10 +33,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,7 +46,9 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -507,7 +515,323 @@ fun DepthDeckSwitcher(
 
 private fun distanceForZ(relative: Float): Float = abs(relative).coerceAtMost(4f)
 
-/** Quick layout switcher shown over any of the four wallpaper selectors. */
+/** Card body shared by the incoming and outgoing center previews. */
+@Composable
+private fun TickerCard(
+    preset: WallpaperPreset,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    showApplyHint: Boolean = false,
+) {
+    Box(modifier) {
+        SwitcherCard(
+            preset = preset,
+            isCentered = true,
+            accent = accent,
+            shape = RoundedCornerShape(26.dp),
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (showApplyHint) {
+            Box(
+                Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 12.dp, bottom = 12.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color(0xFF0B101B).copy(alpha = 0.62f))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+            ) {
+                Text(
+                    text = "TAP TO APPLY",
+                    color = Color.White.copy(alpha = 0.86f),
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+        }
+    }
+}
+
+/**
+ * A wallpaper ticker: small previews run off both screen edges along the
+ * bottom. The selected tick leaves the line and arcs up to a large preview in
+ * the middle. Tapping that preview puffs it up, drops it, then hands off to the
+ * shared iris reveal over the old wallpaper.
+ */
+@Composable
+fun ArcTickerSwitcher(
+    presets: List<WallpaperPreset>,
+    activeIndex: Int,
+    accent: Color,
+    onActiveIndexChange: (Int) -> Unit,
+    onSelect: (Int, Offset) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
+    val spacing = with(density) { 132.dp.toPx() }
+    val dashWidth = 64.dp
+    val dashHeight = 20.dp
+    val dashWidthPx = with(density) { dashWidth.toPx() }
+    val dashHeightPx = with(density) { dashHeight.toPx() }
+    val cardWidth = 252.dp
+    val cardHeight = 156.dp
+    val cardWidthPx = with(density) { cardWidth.toPx() }
+    val cardHeightPx = with(density) { cardHeight.toPx() }
+    val railInset = with(density) { 104.dp.toPx() }
+    val flyPx = with(density) { 210.dp.toPx() }
+    val archPx = with(density) { 58.dp.toPx() }
+
+    val offset = remember { Animatable(0f) }
+    val arc = remember { Animatable(1f) }
+    val commit = remember { Animatable(0f) }
+    var dragging by remember { mutableStateOf(false) }
+    var committing by remember { mutableStateOf(false) }
+    var displayedIndex by remember { mutableStateOf(activeIndex) }
+    var outgoingPreset by remember { mutableStateOf<WallpaperPreset?>(null) }
+    var fromSide by remember { mutableStateOf(1f) }
+    val draggingState = rememberUpdatedState(dragging)
+    val activeState = rememberUpdatedState(onActiveIndexChange)
+    val selectState = rememberUpdatedState(onSelect)
+    val lastIndex = (presets.size - 1).coerceAtLeast(0)
+    val heroPreset = presets.getOrNull(activeIndex) ?: presets.firstOrNull()
+
+    LaunchedEffect(activeIndex) {
+        if (activeIndex != displayedIndex) {
+            fromSide = if (activeIndex > displayedIndex) 1f else -1f
+            outgoingPreset = presets.getOrNull(displayedIndex)
+            displayedIndex = activeIndex
+            // Each new selection flies in from the side it came from instead
+            // of teleporting to the middle of the screen.
+            arc.snapTo(0f)
+            arc.animateTo(1f, tween(320, easing = FastOutSlowInEasing))
+        }
+        if (!draggingState.value) offset.animateTo(-activeIndex.toFloat(), switcherSpring())
+    }
+
+    BoxWithConstraints(modifier.fillMaxSize().clipToBounds()) {
+        val widthPx = with(density) { maxWidth.toPx() }
+        val heightPx = with(density) { maxHeight.toPx() }
+        val centerX = widthPx / 2f
+        val centerY = heightPx / 2f
+        val railY = heightPx - railInset
+        val cardBottom = centerY + cardHeightPx / 2f
+
+        // Only the two neighboring ticks stay lit. A faint rail implies the
+        // rest of the strip continues past the screen edges.
+        val arcPath = Path().apply {
+            val bend = with(density) { 46.dp.toPx() }
+            val lift = with(density) { 58.dp.toPx() }
+            moveTo(centerX, railY)
+            cubicTo(
+                centerX + bend, railY - lift,
+                centerX - bend, cardBottom + lift,
+                centerX, cardBottom,
+            )
+        }
+        Canvas(Modifier.fillMaxSize()) {
+            drawLine(
+                color = Color.White.copy(alpha = 0.1f),
+                start = Offset(0f, railY),
+                end = Offset(widthPx, railY),
+                strokeWidth = with(density) { 1.dp.toPx() },
+            )
+            drawPath(
+                path = arcPath,
+                color = accent.copy(alpha = 0.28f),
+                style = Stroke(width = with(density) { 2.dp.toPx() }),
+            )
+        }
+
+        // Empty slot where the selected tick used to sit.
+        Box(
+            Modifier
+                .offset {
+                    IntOffset(
+                        (centerX - dashWidthPx / 2f).roundToInt(),
+                        (railY - dashHeightPx / 2f).roundToInt(),
+                    )
+                }
+                .size(dashWidth, dashHeight)
+                .clip(RoundedCornerShape(50))
+                .background(accent.copy(alpha = 0.1f))
+                .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(50)),
+        )
+
+        presets.forEachIndexed { index, preset ->
+            val relative = index + offset.value
+            val distance = abs(relative)
+            if (distance < 0.55f || distance > 1.5f) return@forEachIndexed
+            val tickX = centerX + relative * spacing
+            Box(
+                Modifier
+                    .offset {
+                        IntOffset(
+                            (tickX - dashWidthPx / 2f).roundToInt(),
+                            (railY - dashHeightPx / 2f).roundToInt(),
+                        )
+                    }
+                    .size(dashWidth, dashHeight)
+                    .graphicsLayer {
+                        alpha = (1f - abs(distance - 1f) * 1.4f).coerceIn(0f, 1f)
+                    }
+                    .clip(RoundedCornerShape(50))
+                    .border(
+                        width = 1.dp,
+                        color = Color.White.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(50),
+                    )
+            ) {
+                WallpaperPreview(preset.source, Modifier.fillMaxSize())
+                Box(Modifier.fillMaxSize().background(accent.copy(alpha = 0.12f)))
+            }
+        }
+
+        outgoingPreset?.let { preset ->
+            TickerCard(
+                preset = preset,
+                accent = accent,
+                modifier = Modifier
+                    .offset {
+                        IntOffset(
+                            (centerX - cardWidthPx / 2f).roundToInt(),
+                            (centerY - cardHeightPx / 2f).roundToInt(),
+                        )
+                    }
+                    .graphicsLayer {
+                        val t = arc.value
+                        val s = 1f - 0.22f * t
+                        alpha = (1f - t).coerceAtLeast(0f)
+                        scaleX = s
+                        scaleY = s
+                        translationX = -fromSide * t * with(density) { 34.dp.toPx() }
+                        translationY = t * with(density) { 70.dp.toPx() }
+                        cameraDistance = 12f * density.density
+                    }
+                    .zIndex(2f)
+                    .size(cardWidth, cardHeight),
+            )
+        }
+
+        heroPreset?.let { preset ->
+            TickerCard(
+                preset = preset,
+                accent = accent,
+                showApplyHint = true,
+                modifier = Modifier
+                    .offset {
+                        IntOffset(
+                            (centerX - cardWidthPx / 2f).roundToInt(),
+                            (centerY - cardHeightPx / 2f).roundToInt(),
+                        )
+                    }
+                    .graphicsLayer {
+                        val eased = arc.value.coerceIn(0f, 1f)
+                        val bow = sin((eased * PI).toDouble()).toFloat() * archPx
+                        val baseX = fromSide * flyPx * (1f - eased)
+                        val baseY = (railY - centerY) * (1f - eased) - bow
+                        val c = commit.value
+                        val puff = if (c <= 1f) {
+                            1f + 0.075f * c
+                        } else {
+                            (1.075f - 1.055f * (c - 1f)).coerceAtLeast(0.02f)
+                        }
+                        val commitAlpha = if (c <= 1f) 1f else (1f - (c - 1f)).coerceAtLeast(0f)
+                        // Almost no travel: the card collapses into the wallpaper
+                        // underneath instead of sliding down the screen.
+                        val drop = if (c <= 1f) 0f else (c - 1f) * with(density) { 12.dp.toPx() }
+                        translationX = baseX
+                        translationY = baseY + drop
+                        val scale = (0.22f + 0.78f * eased) * puff
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = eased * commitAlpha
+                        rotationZ = fromSide * 18f * (1f - eased)
+                        cameraDistance = 12f * density.density
+                    }
+                    .zIndex(3f)
+                    .size(cardWidth, cardHeight),
+            )
+        }
+
+        Text(
+            text = "DRAG THE LINE  ·  TAP THE CENTER TO APPLY",
+            color = Color.White.copy(alpha = 0.42f),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 44.dp),
+        )
+
+        Box(
+            Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTapGestures { position ->
+                        if (committing) return@detectTapGestures
+                        val center = Offset(centerX, centerY)
+                        if (heroPreset != null &&
+                            (position - center).getDistance() <= cardWidthPx * 0.42f
+                        ) {
+                            committing = true
+                            view.performHapticFeedback(HapticFeedbackConstants.SEGMENT_FREQUENT_TICK)
+                            scope.launch {
+                                commit.animateTo(1f, tween(140, easing = FastOutSlowInEasing))
+                                commit.animateTo(2f, tween(300, easing = FastOutSlowInEasing))
+                                selectState.value(activeIndex, center)
+                            }
+                            return@detectTapGestures
+                        }
+                        if (position.y >= centerY) {
+                            val relative = (position.x - centerX) / spacing - offset.value
+                            activeState.value(relative.roundToInt().coerceIn(0, lastIndex))
+                        }
+                    }
+                }
+                .pointerInput(Unit) {
+                    var lastDetent = (-offset.value).roundToInt().coerceIn(0, lastIndex)
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragging = true },
+                        onHorizontalDrag = { change, amount ->
+                            change.consume()
+                            if (committing) return@detectHorizontalDragGestures
+                            val next = (offset.value + amount / spacing).coerceIn(
+                                -lastIndex.toFloat() - 0.2f,
+                                0.2f,
+                            )
+                            scope.launch { offset.snapTo(next) }
+                            val snapped = (-next).roundToInt().coerceIn(0, lastIndex)
+                            if (snapped != lastDetent) {
+                                lastDetent = snapped
+                                activeState.value(snapped)
+                                view.performHapticFeedback(
+                                    HapticFeedbackConstants.SEGMENT_FREQUENT_TICK,
+                                )
+                            }
+                        },
+                        onDragEnd = {
+                            dragging = false
+                            val target = (-offset.value).roundToInt().coerceIn(0, lastIndex)
+                            activeState.value(target)
+                            view.performHapticFeedback(
+                                HapticFeedbackConstants.SEGMENT_FREQUENT_TICK,
+                            )
+                            scope.launch { offset.animateTo(-target.toFloat(), switcherSpring()) }
+                        },
+                        onDragCancel = {
+                            dragging = false
+                            val target = (-offset.value).roundToInt().coerceIn(0, lastIndex)
+                            activeState.value(target)
+                            scope.launch { offset.animateTo(-target.toFloat(), switcherSpring()) }
+                        },
+                    )
+                },
+        )
+    }
+}
+
+/** Quick layout switcher shown over any of the wallpaper selectors. */
 @Composable
 fun SwitcherStylePill(
     style: WallpaperSwitcherStyle,

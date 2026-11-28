@@ -35,7 +35,7 @@ const features: Feature[] = [
   },
 ];
 
-const shipping = ["v1.0.1 APK", "Live theme feed", "One tap .nori install", "Open source core"];
+const shipping = ["v1.0.2 APK", "Live theme feed", "One tap .nori install", "Open source core"];
 
 export default function Features() {
   return (
