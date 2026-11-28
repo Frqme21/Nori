@@ -27,13 +27,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Collections
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded._3dRotation
 import androidx.compose.material.icons.rounded.Tune
@@ -58,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -101,12 +107,16 @@ fun SettingsScreen(
     onOpenHiddenApps: () -> Unit,
     onExportRice: (Boolean) -> Unit,
     onImportRice: () -> Unit,
+    isDefaultLauncher: Boolean = false,
+    onSetDefaultLauncher: () -> Unit = {},
+    onReplayWalkthrough: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     // While the corner slider is held, peel back the settings glass so the
     // real dock behind it can be seen changing live.
     var previewing by remember { mutableStateOf(false) }
     var includeWallpapers by remember { mutableStateOf(true) }
+    val uriHandler = LocalUriHandler.current
     val reveal by animateFloatAsState(
         targetValue = if (previewing) 1f else 0f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
@@ -203,6 +213,16 @@ fun SettingsScreen(
                             fontSize = 12.sp,
                         )
                     }
+                }
+            }
+
+            item {
+                SettingsSection(title = "Launcher", alpha = dimAlpha) {
+                    DefaultLauncherRow(
+                        isDefaultLauncher = isDefaultLauncher,
+                        accent = accent,
+                        onClick = onSetDefaultLauncher,
+                    )
                 }
             }
 
@@ -521,13 +541,85 @@ fun SettingsScreen(
             }
 
             item {
-                SettingsSection(title = "About", alpha = dimAlpha) {
-                    SettingsActionRow(
-                        icon = Icons.Rounded.Info,
-                        title = "Nori",
-                        subtitle = "Launcher · version 1.0",
-                        onClick = {},
+                Column(Modifier.graphicsLayer { alpha = dimAlpha }) {
+                    Text(
+                        text = "About",
+                        color = Color.White.copy(alpha = 0.52f),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(start = 8.dp, bottom = 8.dp),
                     )
+                    NoriGlassCard(
+                        hazeState = hazeState,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        opacity = 0.32f,
+                        tint = Color(0xFF070B14),
+                        blurRadius = 20.dp,
+                        accent = accent,
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(
+                                    Modifier
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(13.dp))
+                                        .background(accent.copy(alpha = 0.14f))
+                                        .border(
+                                            0.75.dp,
+                                            accent.copy(alpha = 0.28f),
+                                            RoundedCornerShape(13.dp),
+                                        ),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Info,
+                                        contentDescription = null,
+                                        tint = accent,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                Column {
+                                    Text(
+                                        text = "Nori",
+                                        color = Color.White,
+                                        fontSize = 17.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    Text(
+                                        text = "Launcher · v0.1.0",
+                                        color = Color.White.copy(alpha = 0.48f),
+                                        fontSize = 11.sp,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            AboutLinkRow(
+                                icon = Icons.Rounded.Build,
+                                title = "GitHub",
+                                subtitle = "github.com/Frqme21/Nori",
+                                accent = accent,
+                                onClick = { uriHandler.openUri("https://github.com/Frqme21/Nori") },
+                            )
+                            SettingsDivider()
+                            AboutLinkRow(
+                                icon = Icons.Rounded.Favorite,
+                                title = "Ko-fi",
+                                subtitle = "$25 Play Store support",
+                                accent = accent,
+                                onClick = { uriHandler.openUri("https://ko-fi.com/frqme") },
+                            )
+                            SettingsDivider()
+                            AboutLinkRow(
+                                icon = Icons.Rounded.Refresh,
+                                title = "Replay Walkthrough",
+                                subtitle = "Show the first-run guide again",
+                                accent = accent,
+                                onClick = onReplayWalkthrough,
+                            )
+                        }
+                    }
                 }
             }
 
@@ -615,6 +707,105 @@ private fun SettingsActionRow(
             contentDescription = null,
             colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.4f)),
             modifier = Modifier.size(16.dp),
+        )
+    }
+}
+
+@Composable
+private fun DefaultLauncherRow(
+    isDefaultLauncher: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SettingsIcon(Icons.Rounded.Home)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = "Set Nori as Default Launcher",
+                color = Color.White.copy(alpha = 0.92f),
+                fontSize = 15.sp,
+            )
+            Text(
+                text = if (isDefaultLauncher) "Active" else "Tap to choose Nori as home",
+                color = if (isDefaultLauncher) accent else Color.White.copy(alpha = 0.46f),
+                fontSize = 11.sp,
+            )
+        }
+        if (isDefaultLauncher) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = "Active",
+                tint = accent,
+                modifier = Modifier.size(20.dp),
+            )
+        } else {
+            Image(
+                painter = painterResource(R.drawable.ic_rail_chevron),
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.4f)),
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AboutLinkRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    accent: Color,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(30.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(Color.White.copy(alpha = 0.07f))
+                .border(0.5.dp, accent.copy(alpha = 0.18f), RoundedCornerShape(10.dp)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent.copy(alpha = 0.86f),
+                modifier = Modifier.size(16.dp),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                color = Color.White.copy(alpha = 0.92f),
+                fontSize = 14.sp,
+            )
+            Text(
+                text = subtitle,
+                color = Color.White.copy(alpha = 0.46f),
+                fontSize = 10.sp,
+            )
+        }
+        Image(
+            painter = painterResource(R.drawable.ic_rail_chevron),
+            contentDescription = null,
+            colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.32f)),
+            modifier = Modifier.size(15.dp),
         )
     }
 }

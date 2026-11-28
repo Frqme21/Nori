@@ -65,6 +65,8 @@ data class LauncherSettings(
     val parallaxEnabled: Boolean = true,
     /** Strength of the parallax shift, 0f (none) to 1f (full). */
     val parallaxIntensity: Float = 0.6f,
+    /** First-run walkthrough has been finished or skipped. */
+    val hasCompletedOnboarding: Boolean = false,
 )
 
 class LauncherSettingsStore(context: Context) {
@@ -116,6 +118,7 @@ class LauncherSettingsStore(context: Context) {
             hideHiddenAppsEverywhere = prefs.getBoolean("hideHiddenAppsEverywhere", false),
             parallaxEnabled = prefs.getBoolean("parallaxEnabled", true),
             parallaxIntensity = prefs.getFloat("parallaxIntensity", 0.6f).coerceIn(0f, 1f),
+            hasCompletedOnboarding = prefs.getBoolean("hasCompletedOnboarding", false),
         )
     }
 
@@ -138,6 +141,7 @@ class LauncherSettingsStore(context: Context) {
             .putBoolean("hideHiddenAppsEverywhere", settings.hideHiddenAppsEverywhere)
             .putBoolean("parallaxEnabled", settings.parallaxEnabled)
             .putFloat("parallaxIntensity", settings.parallaxIntensity.coerceIn(0f, 1f))
+            .putBoolean("hasCompletedOnboarding", settings.hasCompletedOnboarding)
             .apply()
         saved = settings
     }

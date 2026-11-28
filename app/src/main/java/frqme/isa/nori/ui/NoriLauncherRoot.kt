@@ -52,6 +52,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -61,6 +62,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
@@ -128,8 +132,14 @@ import frqme.isa.nori.settings.rememberLauncherSettingsStore
 import frqme.isa.nori.settings.DrawerStyle
 import frqme.isa.nori.settings.IconPackStyle
 import frqme.isa.nori.settings.WallpaperSwitcherStyle
+import frqme.isa.nori.settings.installedLauncherPackages
+import frqme.isa.nori.settings.isNoriDefaultLauncher
+import frqme.isa.nori.settings.openDefaultLauncherSettings
+import frqme.isa.nori.settings.resolveImportedDock
+import frqme.isa.nori.settings.sanitizeImportedIcons
 import frqme.isa.nori.ui.glass.NoriGlassCard
 import frqme.isa.nori.ui.home.DockEditOverlay
+import frqme.isa.nori.ui.home.DockSettings
 import frqme.isa.nori.ui.home.HomeDock
 import frqme.isa.nori.ui.home.rememberDockSettingsStore
 import frqme.isa.nori.ui.press.pressScale
@@ -190,6 +200,8 @@ private fun expandNotificationsPanel(context: android.content.Context) {
 @Composable
 fun NoriLauncherRoot(
     modifier: Modifier = Modifier,
+    /** Bumped by MainActivity on every fresh HOME intent. */
+    homeIntentTick: Int = 0,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -198,6 +210,24 @@ fun NoriLauncherRoot(
     val presets = customPresets
     val settingsStore = rememberLauncherSettingsStore()
     val settings = settingsStore.saved
+    var onboardingStep by remember {
+        mutableStateOf<OnboardingStep?>(
+            if (settingsStore.saved.hasCompletedOnboarding) null else OnboardingStep.LONG_PRESS,
+        )
+    }
+    var awaitingDefaultRole by remember { mutableStateOf(false) }
+    var sawWallpaperOpen by remember { mutableStateOf(false) }
+    var isDefaultLauncher by remember { mutableStateOf(isNoriDefaultLauncher(context)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isDefaultLauncher = isNoriDefaultLauncher(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     val widgetStore = rememberWidgetSettingsStore()
     val appWidgetHost = rememberNoriAppWidgetHost()
     val parallax = rememberParallaxController(enabled = settings.parallaxEnabled)
@@ -264,7 +294,18 @@ fun NoriLauncherRoot(
                         ls.put("hideHiddenAppsEverywhere", sObj.hideHiddenAppsEverywhere)
                         ls.put("parallaxEnabled", sObj.parallaxEnabled)
                         ls.put("parallaxIntensity", sObj.parallaxIntensity.toDouble())
+                        ls.put("hasCompletedOnboarding", sObj.hasCompletedOnboarding)
                         rice.put("launcherSettings", ls)
+                        // dock
+                        val dock = JSONObject()
+                        val dObj = dockStore.saved
+                        dock.put("packages", JSONArray(dObj.packages))
+                        dock.put("slotCount", dObj.slotCount)
+                        dock.put("opacity", dObj.opacity.toDouble())
+                        dock.put("blur", dObj.blur.toDouble())
+                        dock.put("radius", dObj.radius.toDouble())
+                        dock.put("wallpaperIndex", dObj.wallpaperIndex)
+                        rice.put("dockSettings", dock)
                         // home icons
                         val hiPrefs = context.getSharedPreferences("nori_home_icons", Context.MODE_PRIVATE)
                         rice.put("homeIconsJson", hiPrefs.getString("items", "[]") ?: "[]")
@@ -322,6 +363,7 @@ fun NoriLauncherRoot(
                         }
                         if (riceJsonStr != null) {
                             val rice = JSONObject(riceJsonStr)
+                            val installedPackages = installedLauncherPackages(context)
                             // restore launcher settings
                             if (rice.has("launcherSettings")) {
                                 val ls = rice.getJSONObject("launcherSettings")
@@ -365,6 +407,13 @@ fun NoriLauncherRoot(
                                     parallaxIntensity = ls.optDouble("parallaxIntensity", 0.6)
                                         .toFloat()
                                         .coerceIn(0f, 1f),
+                                    // Older files predate onboarding; keep the
+                                    // current device's tutorial state.
+                                    hasCompletedOnboarding = if (ls.has("hasCompletedOnboarding")) {
+                                        ls.optBoolean("hasCompletedOnboarding", false)
+                                    } else {
+                                        settingsStore.saved.hasCompletedOnboarding
+                                    },
                                 )
                                 settingsStore.save(newSettings)
                             }
@@ -391,9 +440,31 @@ fun NoriLauncherRoot(
                                             folderPackages = folderPkgs,
                                         ).clamped()
                                     }
-                                    homeIconStore.save(items)
+                                    homeIconStore.save(
+                                        sanitizeImportedIcons(items, installedPackages),
+                                    )
                                 }
                             }
+                            // restore dock with installed-app fallbacks
+                            val dockObj = rice.optJSONObject("dockSettings")
+                                ?: rice.optJSONObject("dock")
+                            val importedDock = if (dockObj != null) {
+                                val packages = dockObj.optJSONArray("packages")
+                                    ?.let { arr -> (0 until arr.length()).map { arr.optString(it) } }
+                                    ?.filter { it.isNotBlank() }
+                                    ?: dockStore.saved.packages
+                                DockSettings(
+                                    packages = packages,
+                                    slotCount = dockObj.optInt("slotCount", dockStore.saved.slotCount),
+                                    opacity = dockObj.optDouble("opacity", dockStore.saved.opacity.toDouble()).toFloat(),
+                                    blur = dockObj.optDouble("blur", dockStore.saved.blur.toDouble()).toFloat(),
+                                    radius = dockObj.optDouble("radius", dockStore.saved.radius.toDouble()).toFloat(),
+                                    wallpaperIndex = dockObj.optInt("wallpaperIndex", dockStore.saved.wallpaperIndex),
+                                )
+                            } else {
+                                dockStore.saved
+                            }
+                            dockStore.save(resolveImportedDock(context, importedDock))
                             // restore widgets
                             if (rice.has("widgetsJson")) {
                                 runCatching {
@@ -797,6 +868,69 @@ fun NoriLauncherRoot(
     }
     fun cancelShortcutEditor() {
         shortcutEditorId = null
+    }
+
+    /** A fresh HOME intent always lands on the plain home screen. */
+    fun returnToHome() {
+        if (dockEditing) cancelDockEdit()
+        if (widgetsEditing) cancelWidgets()
+        shortcutEditorId = null
+        systemWidgetPickerOpen = false
+        pendingExternalWidget = null
+        openFolderId = null
+        openFolderRect = null
+        hiddenAppsOpen = false
+        hiddenAppsReturnsToSettings = false
+        settingsOpen = false
+        wallpaperManagerOpen = false
+        wallpaperReturnsToSettings = false
+        forceDrawerFocus = false
+        drawerController.close()
+        controller.close()
+    }
+
+    fun completeOnboarding() {
+        if (!settingsStore.saved.hasCompletedOnboarding) {
+            settingsStore.save(settingsStore.saved.copy(hasCompletedOnboarding = true))
+        }
+        awaitingDefaultRole = false
+        onboardingStep = null
+    }
+
+    fun advanceOnboarding() {
+        onboardingStep = when (onboardingStep) {
+            OnboardingStep.LONG_PRESS -> OnboardingStep.DEFAULT_HOME
+            OnboardingStep.DEFAULT_HOME,
+            null,
+            -> {
+                completeOnboarding()
+                null
+            }
+        }
+    }
+
+    fun replayOnboarding() {
+        returnToHome()
+        isDefaultLauncher = isNoriDefaultLauncher(context)
+        awaitingDefaultRole = false
+        sawWallpaperOpen = false
+        onboardingStep = OnboardingStep.LONG_PRESS
+    }
+
+    LaunchedEffect(homeIntentTick) {
+        if (homeIntentTick > 0) returnToHome()
+    }
+    LaunchedEffect(controller.phase, wallpaperManagerOpen) {
+        if (onboardingStep != OnboardingStep.LONG_PRESS) return@LaunchedEffect
+        val selectorOpen = controller.phase != BeltPhase.CLOSED || wallpaperManagerOpen
+        if (selectorOpen) {
+            sawWallpaperOpen = true
+        } else if (sawWallpaperOpen) {
+            // Wait for the selector to close so the finger that long-pressed
+            // cannot fall through onto the centered default-home buttons.
+            sawWallpaperOpen = false
+            advanceOnboarding()
+        }
     }
 
     fun flipBeltSide() {
@@ -1874,6 +2008,11 @@ fun NoriLauncherRoot(
                     exportRiceLauncher.launch("setup.nori")
                 },
                 onImportRice = { importRiceLauncher.launch(arrayOf("*/*")) },
+                isDefaultLauncher = isDefaultLauncher,
+                onSetDefaultLauncher = {
+                    openDefaultLauncherSettings(context)
+                },
+                onReplayWalkthrough = { replayOnboarding() },
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -1971,6 +2110,26 @@ fun NoriLauncherRoot(
                 onProviderChosen = { beginExternalWidget(it) },
             )
         }
+
+        OnboardingOverlay(
+            step = onboardingStep,
+            isDefaultLauncher = isDefaultLauncher,
+            awaitingDefaultRole = awaitingDefaultRole,
+            hazeState = hazeState,
+            accent = accent,
+            onNext = { advanceOnboarding() },
+            onSkip = { completeOnboarding() },
+            onSetDefault = {
+                if (isDefaultLauncher) {
+                    awaitingDefaultRole = false
+                    advanceOnboarding()
+                } else {
+                    awaitingDefaultRole = true
+                    openDefaultLauncherSettings(context)
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
 
         SelectionRipple(
             trigger = rippleTrigger,
