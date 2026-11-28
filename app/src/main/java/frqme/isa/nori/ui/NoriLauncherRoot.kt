@@ -553,17 +553,10 @@ fun NoriLauncherRoot(
         enabled = (if (widgetsEditing) widgetDraft else widgetStore.saved)
             .any { it.type == WidgetType.VISUALIZER },
     )
-    // The editor sheet drops away mid-gesture so a widget can be dragged the
-    // full height of the grid without the panel covering the dock. It slides
-    // rather than unmounts, so the open tab and scroll position survive.
-    var widgetDragging by remember { mutableStateOf(false) }
-    val widgetSheetHidden by animateFloatAsState(
-        targetValue = if (widgetDragging) 1f else 0f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "widget-sheet-hidden",
-    )
     // Collapsing keeps edit mode (and the sheet's tab/scroll state) alive; only
-    // the panel itself slides away, leaving a small pill that reopens it.
+    // the panel itself slides away, leaving a small pill that reopens it. A drag
+    // or resize collapses it and leaves it collapsed, so the lower grid rows
+    // stay visible after the widget is dropped instead of being hidden again.
     var widgetSheetCollapsed by remember { mutableStateOf(false) }
     val widgetSheetCollapsedProgress by animateFloatAsState(
         targetValue = if (widgetSheetCollapsed) 1f else 0f,
@@ -1160,7 +1153,7 @@ fun NoriLauncherRoot(
                 onRemove = { removeWidget(it) },
                 onChange = { updateWidget(it) },
                 onBounds = { widgetBounds.value = it },
-                onDragActive = { widgetDragging = it },
+                onDragActive = { active -> if (active) widgetSheetCollapsed = true },
                 onOpenSearch = {
                     forceDrawerFocus = true
                     drawerController.open()
@@ -1501,10 +1494,9 @@ fun NoriLauncherRoot(
                     onEditShortcuts = { openShortcutEditor() },
                     modifier = Modifier
                         .graphicsLayer {
-                            // Collapse uses the same slide as a drag-away; keep
-                            // the sheet mounted so the open tab and scroll
+                            // Keep the sheet mounted so the open tab and scroll
                             // position survive a minimize/restore.
-                            val hidden = maxOf(widgetSheetHidden, widgetSheetCollapsedProgress)
+                            val hidden = widgetSheetCollapsedProgress
                             translationY = hidden * size.height
                             alpha = 1f - hidden
                         }

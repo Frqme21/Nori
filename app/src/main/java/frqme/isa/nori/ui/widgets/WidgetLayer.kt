@@ -287,8 +287,8 @@ private fun WidgetCell(
                                 grabX = offset.x
                                 grabY = offset.y
                                 moving = true
-                                // The editor sheet steps aside so the widget can
-                                // travel the whole grid, down to the dock.
+                                // Collapse the editor sheet and leave it away so
+                                // the widget can reach and stay in the lower rows.
                                 onDragActive(true)
                             },
                             onDrag = { change, _ ->
@@ -308,9 +308,12 @@ private fun WidgetCell(
                                     .coerceIn(0, WIDGET_COLUMNS - widthCells)
                                 val nextRow = (top / cellH).roundToInt()
                                     .coerceIn(0, WIDGET_ROWS - heightCells)
-                                // Only cross into a cell that is actually free,
-                                // so widgets never sit on top of each other.
-                                if (fits(item.copy(column = nextCol, row = nextRow), othersState.value)) {
+                                // Collision-check the size the widget has *now*,
+                                // not the size it was first created with. A
+                                // visualizer resized to one row must be able to
+                                // occupy the last row.
+                                val candidate = rendered.copy(column = nextCol, row = nextRow)
+                                if (fits(candidate, othersState.value)) {
                                     col = nextCol
                                     row = nextRow
                                 }
@@ -318,7 +321,9 @@ private fun WidgetCell(
                             onDragEnd = {
                                 moving = false
                                 onDragActive(false)
-                                val candidate = item.copy(column = col, row = row)
+                                // Persist the live size too, so a resize made in
+                                // this edit session survives the move.
+                                val candidate = rendered.copy(column = col, row = row)
                                 if (fits(candidate, others)) {
                                     onChange(candidate)
                                 } else {
@@ -411,7 +416,7 @@ private fun WidgetCell(
                                 onDragEnd = {
                                     resizing = false
                                     onDragActive(false)
-                                    val candidate = item.copy(
+                                    val candidate = rendered.copy(
                                         width = widthCells,
                                         height = heightCells,
                                     ).clamped()
