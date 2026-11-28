@@ -103,7 +103,9 @@ import frqme.isa.nori.drawer.rememberInstalledApps
 import frqme.isa.nori.folders.FolderPopup
 import frqme.isa.nori.iconpack.rememberInstalledIconPacks
 import frqme.isa.nori.R
+import frqme.isa.nori.homeicons.HOME_ICON_COLUMNS
 import frqme.isa.nori.homeicons.HOME_ICON_MAX_SPAN
+import frqme.isa.nori.homeicons.HOME_ICON_ROWS
 import frqme.isa.nori.homeicons.HomeIconItem
 import frqme.isa.nori.homeicons.HomeIconLayer
 import frqme.isa.nori.homeicons.clamped
@@ -531,7 +533,41 @@ fun NoriLauncherRoot(
     }
 
     fun updateWidget(item: WidgetItem) {
-        widgetDraft = widgetDraft.map { if (it.id == item.id) item.clamped() else it }
+        val next = item.clamped()
+        widgetDraft = widgetDraft.map { if (it.id == next.id) next else it }
+
+        // A widget growing or moving over home icons nudges those icons into
+        // the next free cell instead of letting them sit underneath it.
+        val blocked = widgetDraft.flatMap { w ->
+            (0 until w.width).flatMap { dx ->
+                (0 until w.height).map { dy -> (w.column + dx) to (w.row + dy) }
+            }
+        }.toSet()
+        val icons = homeIconStore.saved.toMutableList()
+        var movedAny = false
+        icons.forEachIndexed { index, icon ->
+            val covered = (0 until icon.width).any { dx ->
+                (0 until icon.height).any { dy ->
+                    (icon.column + dx) to (icon.row + dy) in blocked
+                }
+            }
+            if (!covered) return@forEachIndexed
+            val others = icons.filter { it.id != icon.id }
+            var placed = false
+            for (row in 0..HOME_ICON_ROWS - icon.height) {
+                for (col in 0..HOME_ICON_COLUMNS - icon.width) {
+                    val candidate = icon.copy(column = col, row = row)
+                    if (fits(candidate, others, blocked)) {
+                        icons[index] = candidate
+                        movedAny = true
+                        placed = true
+                        break
+                    }
+                }
+                if (placed) break
+            }
+        }
+        if (movedAny) homeIconStore.save(icons)
     }
 
     fun removeWidget(id: String) {
@@ -932,6 +968,52 @@ fun NoriLauncherRoot(
                     .statusBarsPadding()
                     .padding(horizontal = 12.dp),
             )
+
+            val blockedIconCells = widgetStore.saved.flatMap { w2 ->
+                (0 until w2.width).flatMap { dx ->
+                    (0 until w2.height).map { dy -> (w2.column + dx) to (w2.row + dy) }
+                }
+            }.toSet()
+
+            fun moveHomeIcon(id: String, newCol: Int, newRow: Int) {
+                val current = homeIconStore.saved
+                val target = current.firstOrNull { it.id == id } ?: return
+                val moved = target.copy(column = newCol, row = newRow).clamped()
+
+                if (target.width == 1 && target.height == 1) {
+                    val others = current.filter { it.id != id }
+                    val onto = others.firstOrNull { other ->
+                        moved.column >= other.column && moved.column < other.column + other.width &&
+                            moved.row >= other.row && moved.row < other.row + other.height
+                    }
+                    if (onto != null && onto.width == 1 && onto.height == 1) {
+                        val newList = current.filter { it.id != id && it.id != onto.id }.toMutableList()
+                        val folderPkgs = if (onto.isFolder) {
+                            onto.folderPackages.toMutableList()
+                        } else {
+                            mutableListOf<String>().apply {
+                                if (onto.packageName.isNotBlank()) add(onto.packageName)
+                            }
+                        }
+                        if (target.packageName.isNotBlank()) folderPkgs.add(target.packageName)
+                        if (target.isFolder) folderPkgs.addAll(target.folderPackages)
+                        newList.add(
+                            onto.copy(
+                                packageName = "",
+                                isFolder = true,
+                                folderName = if (onto.isFolder) onto.folderName else "Folder",
+                                folderPackages = folderPkgs.distinct(),
+                            ),
+                        )
+                        homeIconStore.save(newList)
+                        return
+                    }
+                }
+                if (fits(moved, current.filter { it.id != id }, blockedIconCells)) {
+                    homeIconStore.save(current.map { if (it.id == id) moved else it })
+                }
+            }
+
             HomeIconLayer(
                 items = homeIconStore.saved,
                 apps = apps,
@@ -954,43 +1036,11 @@ fun NoriLauncherRoot(
                         homeIconStore.save(current.map { if (it.id == id) resized else it })
                     }
                 },
-                onMove = { id, newCol, newRow ->
-                    val current = homeIconStore.saved
-                    val target = current.firstOrNull { it.id == id } ?: return@HomeIconLayer
-                    val moved = target.copy(column = newCol, row = newRow).clamped()
-                    val blocked = widgetStore.saved.flatMap { w2 ->
-                        (0 until w2.width).flatMap { dx -> (0 until w2.height).map { dy -> (w2.column + dx) to (w2.row + dy) } }
-                    }.toSet()
-                    // Check for merge: if target is 1x1 and dropped onto another 1x1 item (not self)
-                    if (target.width == 1 && target.height == 1) {
-                        val others = current.filter { it.id != id }
-                        val onto = others.firstOrNull { other ->
-                            moved.column >= other.column && moved.column < other.column + other.width &&
-                            moved.row >= other.row && moved.row < other.row + other.height
-                        }
-                        if (onto != null && onto.width == 1 && onto.height == 1) {
-                            // merge
-                            val newList = current.filter { it.id != id && it.id != onto.id }.toMutableList()
-                            val folderPkgs = if (onto.isFolder) onto.folderPackages.toMutableList() else mutableListOf<String>().apply {
-                                if (onto.packageName.isNotBlank()) add(onto.packageName)
-                            }
-                            if (target.packageName.isNotBlank()) folderPkgs.add(target.packageName)
-                            if (target.isFolder) folderPkgs.addAll(target.folderPackages)
-                            newList.add(onto.copy(
-                                packageName = "",
-                                isFolder = true,
-                                folderName = if (onto.isFolder) onto.folderName else "Folder",
-                                folderPackages = folderPkgs.distinct(),
-                            ))
-                            homeIconStore.save(newList)
-                            return@HomeIconLayer
-                        }
-                    }
-                    if (fits(moved, current.filter { it.id != id }, blocked)) {
-                        homeIconStore.save(current.map { if (it.id == id) moved else it })
-                    }
+                onMoveEnd = { id, newCol, newRow ->
+                    moveHomeIcon(id, newCol, newRow)
                 },
                 onOpenFolder = { id, rect -> openFolderId = id; openFolderRect = rect },
+                blockedCells = blockedIconCells,
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()

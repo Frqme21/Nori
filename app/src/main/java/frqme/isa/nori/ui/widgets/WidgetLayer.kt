@@ -53,7 +53,7 @@ import kotlin.math.roundToInt
  * Bottom room kept clear for the dock line: 72 dp of dock, its 16 dp lift and
  * the navigation bar underneath. Everything above the dock belongs to the grid.
  */
-private val DOCK_RESERVE = 136.dp
+val DOCK_RESERVE = 136.dp
 
 /**
  * The live home grid. In edit mode each widget can be dragged between cells

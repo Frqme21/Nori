@@ -394,7 +394,15 @@ fun AppDrawer(
                         .offset { IntOffset(x.roundToInt(), y.roundToInt()) }
                         .width(132.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF1A1D2B))
+                        .hazeEffect(
+                            state = hazeState,
+                            style = HazeStyle(
+                                backgroundColor = Color.Transparent,
+                                tint = HazeTint(Color(0xFF1A1D2B).copy(alpha = 0.45f)),
+                                blurRadius = 16.dp,
+                                noiseFactor = 0f,
+                            ),
+                        )
                         .border(1.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(12.dp))
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },

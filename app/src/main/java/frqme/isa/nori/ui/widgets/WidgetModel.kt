@@ -13,7 +13,7 @@ import java.util.UUID
 
 /** Home-screen grid. Widgets occupy whole cells and snap when moved. */
 const val WIDGET_COLUMNS = 4
-const val WIDGET_ROWS = 4
+const val WIDGET_ROWS = 5
 const val MAX_WIDGET_HEIGHT = 3
 
 /** How the visualizer widget draws its live spectrum. */

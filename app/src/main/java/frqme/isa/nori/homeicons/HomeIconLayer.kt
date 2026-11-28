@@ -1,13 +1,14 @@
 package frqme.isa.nori.homeicons
 
-import android.graphics.Bitmap
 import android.graphics.Rect
+import android.os.SystemClock
 import android.graphics.Color as AndroidColor
+import android.view.ViewConfiguration
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -34,8 +35,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -47,6 +51,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import frqme.isa.nori.R
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -60,6 +65,10 @@ import dev.chrisbanes.haze.hazeEffect
 import frqme.isa.nori.folders.FolderPreview
 import frqme.isa.nori.settings.IconPackStyle
 import frqme.isa.nori.ui.press.pressScale
+import frqme.isa.nori.ui.widgets.DOCK_RESERVE
+
+private const val DRAG_ACTIVATE_MS = 240L
+private const val MENU_SHOW_MS = 500L
 
 
 private fun sampleBackgroundColor(icon: androidx.compose.ui.graphics.ImageBitmap): Color {
@@ -120,13 +129,12 @@ fun HomeIconLayer(
     onBounds: (List<Rect>) -> Unit = {},
     onRemove: (String) -> Unit = {},
     onResize: (String, Int, Int) -> Unit = { _, _, _ -> },
-    onMove: (String, Int, Int) -> Unit = { _, _, _ -> },
+    onMoveEnd: (String, Int, Int) -> Unit = { _, _, _ -> },
     onOpenFolder: (String, Rect) -> Unit = { _, _ -> },
+    blockedCells: Set<Pair<Int, Int>> = emptySet(),
 ) {
     if (!enabled) return
     val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
-    val scope = rememberCoroutineScope()
     val bounds = remember { mutableStateMapOf<String, Rect>() }
     val onBoundsState = rememberUpdatedState(onBounds)
     LaunchedEffect(Unit) {
@@ -135,12 +143,16 @@ fun HomeIconLayer(
     }
 
     var resizingId by remember { mutableStateOf<String?>(null) }
-    var movingId by remember { mutableStateOf<String?>(null) }
+    var dragId by remember { mutableStateOf<String?>(null) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    var dragTarget by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val density = LocalDensity.current
+    var gridOrigin by remember { mutableStateOf(Offset.Zero) }
     BoxWithConstraints(
         modifier
             .fillMaxSize()
-            .padding(bottom = 340.dp),
+            .padding(bottom = DOCK_RESERVE)
+            .onGloballyPositioned { gridOrigin = it.positionInRoot() },
     ) {
         val cellWidth: Dp = maxWidth / HOME_ICON_COLUMNS
         val cellHeight: Dp = maxHeight / HOME_ICON_ROWS
@@ -151,23 +163,62 @@ fun HomeIconLayer(
             val sizeW = cellWidth * item.width
             val sizeH = cellHeight * item.height
             var showMenu by remember(item.id) { mutableStateOf(false) }
+            var cellOrigin by remember(item.id) { mutableStateOf(Offset.Zero) }
+            val dragDpX = if (dragId == item.id) (dragOffset.x / density.density).dp else 0.dp
+            val dragDpY = if (dragId == item.id) (dragOffset.y / density.density).dp else 0.dp
             Box(
                 Modifier
                     .offset(
-                        x = cellWidth * item.column,
-                        y = cellHeight * item.row,
+                        x = cellWidth * item.column + dragDpX,
+                        y = cellHeight * item.row + dragDpY,
                     )
                     .size(sizeW, sizeH)
+                    .zIndex(if (dragId == item.id) 2f else 1f)
                     .onGloballyPositioned { coordinates ->
                         val pos = coordinates.positionInRoot()
                         val s = coordinates.size
+                        cellOrigin = pos
                         bounds[item.id] = Rect(
                             pos.x.toInt(),
                             pos.y.toInt(),
                             (pos.x + s.width).toInt(),
                             (pos.y + s.height).toInt(),
                         )
-                    },
+                    }
+                    // Gesture lives on the unscaled cell: pressScale and the
+                    // drag translation must not warp the pointer coordinates.
+                    .iconDragGesture(
+                        item = item,
+                        cellPxW = cellPxW,
+                        cellPxH = cellPxH,
+                        gridOrigin = { gridOrigin },
+                        cellOrigin = { cellOrigin },
+                        resizing = { resizingId != null },
+                        onResizeHandled = { resizingId = null },
+                        onMenu = { showMenu = it },
+                        onDragStart = {
+                            dragId = item.id
+                            dragOffset = Offset.Zero
+                            dragTarget = item.column to item.row
+                        },
+                        onDrag = { dx, dy, col, row ->
+                            dragOffset = Offset(dx, dy)
+                            dragTarget = col to row
+                        },
+                        onDragEnd = { col, row ->
+                            dragId = null
+                            dragOffset = Offset.Zero
+                            dragTarget = null
+                            onMoveEnd(item.id, col, row)
+                        },
+                        onTap = {
+                            if (item.isFolder) {
+                                onOpenFolder(item.id, bounds[item.id] ?: Rect(0, 0, 0, 0))
+                            } else if (app != null) {
+                                launchApp(context, app)
+                            }
+                        },
+                    ),
                 contentAlignment = Alignment.Center,
             ) {
                 if (showMenu && app != null) {
@@ -205,70 +256,6 @@ fun HomeIconLayer(
                         )
                         .border(1.dp, Color.White.copy(alpha = 0.22f), folderShape)
                         .padding(if (!isExpanded) 8.dp else 10.dp)
-                        .pointerInput(item.id, resizingId) {
-                            awaitPointerEventScope {
-                                while (true) {
-                                    val down = awaitFirstDown(requireUnconsumed = false)
-                                    if (resizingId != null) {
-                                        do {
-                                            val ev = awaitPointerEvent()
-                                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                            if (!ch.pressed) break
-                                        } while (true)
-                                        resizingId = null
-                                        continue
-                                    }
-                                    var menuShown = false
-                                    var didMove = false
-                                    var startCol = item.column
-                                    var startRow = item.row
-                                    var totalX = 0f
-                                    var totalY = 0f
-                                    val menuJob = scope.launch {
-                                        delay(400L)
-                                        if (!didMove && resizingId == null) {
-                                            showMenu = true
-                                            menuShown = true
-                                        }
-                                    }
-                                    val moveJob = scope.launch {
-                                        delay(900L)
-                                        if (down.pressed && resizingId == null) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            showMenu = false
-                                            movingId = item.id
-                                            didMove = true
-                                            startCol = item.column
-                                            startRow = item.row
-                                            totalX = 0f
-                                            totalY = 0f
-                                        }
-                                    }
-                                    try {
-                                        do {
-                                            val ev = awaitPointerEvent()
-                                            val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                            if (didMove) {
-                                                ch.consume()
-                                                totalX += (ch.position.x - ch.previousPosition.x)
-                                                totalY += (ch.position.y - ch.previousPosition.y)
-                                                val newCol = (startCol + (totalX / cellPxW).roundToInt()).coerceIn(0, HOME_ICON_COLUMNS - item.width)
-                                                val newRow = (startRow + (totalY / cellPxH).roundToInt()).coerceIn(0, HOME_ICON_ROWS - item.height)
-                                                onMove(item.id, newCol, newRow)
-                                            }
-                                            if (!ch.pressed) break
-                                        } while (true)
-                                    } finally {
-                                        menuJob.cancel()
-                                        moveJob.cancel()
-                                        if (didMove) movingId = null
-                                    }
-                                    if (!menuShown && !didMove && movingId != item.id && resizingId == null) {
-                                        onOpenFolder(item.id, bounds[item.id] ?: Rect(0,0,0,0))
-                                    }
-                                }
-                            }
-                        }
                     Box(folderMod, contentAlignment = Alignment.Center) {
                         FolderPreview(
                             icons = folderIconsBmps,
@@ -293,71 +280,7 @@ fun HomeIconLayer(
                                 .fillMaxSize()
                                 .padding(4.dp)
                                 .pressScale()
-                                .clip(RoundedCornerShape(iconRadius.dp))
-                                .pointerInput(item.id, resizingId) {
-                                    awaitPointerEventScope {
-                                        while (true) {
-                                            val down = awaitFirstDown(requireUnconsumed = false)
-                                            if (resizingId != null) {
-                                                do {
-                                                    val ev = awaitPointerEvent()
-                                                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                                    if (!ch.pressed) break
-                                                } while (true)
-                                                resizingId = null
-                                                continue
-                                            }
-                                            var menuShown = false
-                                            var didMove = false
-                                            var startCol = item.column
-                                            var startRow = item.row
-                                            var totalX = 0f
-                                            var totalY = 0f
-                                            val menuJob = scope.launch {
-                                                delay(400L)
-                                                if (!didMove && resizingId == null) {
-                                                    showMenu = true
-                                                    menuShown = true
-                                                }
-                                            }
-                                            val moveJob = scope.launch {
-                                                delay(900L)
-                                                if (down.pressed && resizingId == null) {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    showMenu = false
-                                                    movingId = item.id
-                                                    didMove = true
-                                                    startCol = item.column
-                                                    startRow = item.row
-                                                    totalX = 0f
-                                                    totalY = 0f
-                                                }
-                                            }
-                                            try {
-                                                do {
-                                                    val ev = awaitPointerEvent()
-                                                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                                    if (didMove) {
-                                                        ch.consume()
-                                                        totalX += (ch.position.x - ch.previousPosition.x)
-                                                        totalY += (ch.position.y - ch.previousPosition.y)
-                                                        val newCol = (startCol + (totalX / cellPxW).roundToInt()).coerceIn(0, HOME_ICON_COLUMNS - item.width)
-                                                        val newRow = (startRow + (totalY / cellPxH).roundToInt()).coerceIn(0, HOME_ICON_ROWS - item.height)
-                                                        onMove(item.id, newCol, newRow)
-                                                    }
-                                                    if (!ch.pressed) break
-                                                } while (true)
-                                            } finally {
-                                                menuJob.cancel()
-                                                moveJob.cancel()
-                                                if (didMove) movingId = null
-                                            }
-                                            if (!menuShown && !didMove && movingId != item.id && resizingId == null && app != null) {
-                                                launchApp(context, app)
-                                            }
-                                        }
-                                    }
-                                },
+                                .clip(RoundedCornerShape(iconRadius.dp)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Image(
@@ -375,71 +298,7 @@ fun HomeIconLayer(
                                 .pressScale()
                                 .clip(RoundedCornerShape(iconRadius.dp))
                                 .background(bg)
-                                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(iconRadius.dp))
-                                .pointerInput(item.id, resizingId) {
-                                    awaitPointerEventScope {
-                                        while (true) {
-                                            val down = awaitFirstDown(requireUnconsumed = false)
-                                            if (resizingId != null) {
-                                                do {
-                                                    val ev = awaitPointerEvent()
-                                                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                                    if (!ch.pressed) break
-                                                } while (true)
-                                                resizingId = null
-                                                continue
-                                            }
-                                            var menuShown = false
-                                            var didMove = false
-                                            var startCol = item.column
-                                            var startRow = item.row
-                                            var totalX = 0f
-                                            var totalY = 0f
-                                            val menuJob = scope.launch {
-                                                delay(400L)
-                                                if (!didMove && resizingId == null) {
-                                                    showMenu = true
-                                                    menuShown = true
-                                                }
-                                            }
-                                            val moveJob = scope.launch {
-                                                delay(900L)
-                                                if (down.pressed && resizingId == null) {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    showMenu = false
-                                                    movingId = item.id
-                                                    didMove = true
-                                                    startCol = item.column
-                                                    startRow = item.row
-                                                    totalX = 0f
-                                                    totalY = 0f
-                                                }
-                                            }
-                                            try {
-                                                do {
-                                                    val ev = awaitPointerEvent()
-                                                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
-                                                    if (didMove) {
-                                                        ch.consume()
-                                                        totalX += (ch.position.x - ch.previousPosition.x)
-                                                        totalY += (ch.position.y - ch.previousPosition.y)
-                                                        val newCol = (startCol + (totalX / cellPxW).roundToInt()).coerceIn(0, HOME_ICON_COLUMNS - item.width)
-                                                        val newRow = (startRow + (totalY / cellPxH).roundToInt()).coerceIn(0, HOME_ICON_ROWS - item.height)
-                                                        onMove(item.id, newCol, newRow)
-                                                    }
-                                                    if (!ch.pressed) break
-                                                } while (true)
-                                            } finally {
-                                                menuJob.cancel()
-                                                moveJob.cancel()
-                                                if (didMove) movingId = null
-                                            }
-                                            if (!menuShown && !didMove && movingId != item.id && resizingId == null && app != null) {
-                                                launchApp(context, app)
-                                            }
-                                        }
-                                    }
-                                },
+                                .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(iconRadius.dp)),
                             contentAlignment = Alignment.Center,
                         ) {
                             Image(bitmap = iconBmp, contentDescription = app.label, modifier = Modifier.size(iconSizeDp.dp))
@@ -529,6 +388,224 @@ fun HomeIconLayer(
                             modifier = Modifier.size(16.dp),
                         )
                     }
+                }
+            }
+        }
+
+        // Drop hints: white cells are free (including 1x1 folder merges),
+        // red cells are blocked. The bright cell is the pending snap target.
+        if (dragId != null) {
+            val dragged = items.firstOrNull { it.id == dragId }
+            if (dragged != null) {
+                Canvas(
+                    Modifier
+                        .fillMaxSize()
+                        .zIndex(1.5f),
+                ) {
+                    val cw = cellWidth.toPx()
+                    val ch = cellHeight.toPx()
+                    val others = items.filter { it.id != dragged.id }
+                    for (row in 0 until HOME_ICON_ROWS) {
+                        for (col in 0 until HOME_ICON_COLUMNS) {
+                            val topLeft = Offset(col * cw, row * ch)
+                            val cellSize = Size(cw, ch)
+                            val candidate = dragged.copy(column = col, row = row)
+                            val coveredByWidget = (0 until candidate.width).any { dx ->
+                                (0 until candidate.height).any { dy ->
+                                    (candidate.column + dx) to (candidate.row + dy) in blockedCells
+                                }
+                            }
+                            val hits = others.filter { overlaps(candidate, it) }
+                            // A 1x1 icon can be dropped onto another 1x1 icon
+                            // to make a folder, so those cells are valid too.
+                            val canDrop = !coveredByWidget && if (
+                                candidate.width == 1 && candidate.height == 1
+                            ) {
+                                hits.isEmpty() ||
+                                    (hits.size == 1 && hits[0].width == 1 && hits[0].height == 1)
+                            } else {
+                                hits.isEmpty()
+                            }
+                            drawRect(
+                                color = if (canDrop) Color.White.copy(alpha = 0.05f)
+                                else Color.Red.copy(alpha = 0.18f),
+                                topLeft = topLeft,
+                                size = cellSize,
+                            )
+                            drawRect(
+                                color = if (canDrop) Color.White.copy(alpha = 0.30f)
+                                else Color.Red.copy(alpha = 0.75f),
+                                topLeft = topLeft,
+                                size = cellSize,
+                                style = Stroke(width = if (canDrop) 1f else 1.5f),
+                            )
+                            if (dragTarget?.first == col && dragTarget?.second == row) {
+                                val targetColor = if (canDrop) Color.White else Color.Red
+                                drawRect(
+                                    color = targetColor.copy(alpha = 0.16f),
+                                    topLeft = topLeft,
+                                    size = cellSize,
+                                )
+                                drawRect(
+                                    color = targetColor,
+                                    topLeft = topLeft,
+                                    size = cellSize,
+                                    style = Stroke(width = 2.5f),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Shared drag gesture for home icons.
+ *
+ * The gesture is attached to the outer, unscaled cell. The icon follows the
+ * finger through a continuous translation, while the target cell is computed
+ * from the absolute pointer position in grid space. Press feedback and the
+ * drag translation therefore cannot warp the coordinates and make the icon
+ * jump or lag.
+ */
+@Composable
+private fun Modifier.iconDragGesture(
+    item: HomeIconItem,
+    cellPxW: Float,
+    cellPxH: Float,
+    gridOrigin: () -> Offset,
+    cellOrigin: () -> Offset,
+    resizing: () -> Boolean,
+    onResizeHandled: () -> Unit,
+    onMenu: (Boolean) -> Unit,
+    onDragStart: () -> Unit,
+    onDrag: (Float, Float, Int, Int) -> Unit,
+    onDragEnd: (Int, Int) -> Unit,
+    onTap: () -> Unit,
+): Modifier {
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val touchSlop = remember(context) {
+        ViewConfiguration.get(context).scaledTouchSlop.toFloat()
+    }
+
+    // Keyed on the id only; the cell translates mid-drag, so a key that
+    // included its position would cancel the gesture on every recomposition.
+    val itemState = rememberUpdatedState(item)
+    val cellWState = rememberUpdatedState(cellPxW)
+    val cellHState = rememberUpdatedState(cellPxH)
+    val gridOriginState = rememberUpdatedState(gridOrigin)
+    val cellOriginState = rememberUpdatedState(cellOrigin)
+    val resizingState = rememberUpdatedState(resizing)
+    val onResizeHandledState = rememberUpdatedState(onResizeHandled)
+    val onMenuState = rememberUpdatedState(onMenu)
+    val onDragStartState = rememberUpdatedState(onDragStart)
+    val onDragState = rememberUpdatedState(onDrag)
+    val onDragEndState = rememberUpdatedState(onDragEnd)
+    val onTapState = rememberUpdatedState(onTap)
+
+    return pointerInput(item.id) {
+        awaitPointerEventScope {
+            while (true) {
+                val down = awaitFirstDown(requireUnconsumed = false)
+
+                // A resize handle owns this gesture. Just wait for the up.
+                if (resizingState.value()) {
+                    do {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                    } while (true)
+                    onResizeHandledState.value()
+                    continue
+                }
+
+                var menuShown = false
+                var didMove = false
+                var swiped = false
+                var lastX = down.position.x
+                var lastY = down.position.y
+                var grabX = lastX
+                var grabY = lastY
+                val downTime = SystemClock.uptimeMillis()
+                // Frozen at drag start: the icon stays at this cell until drop.
+                val startItem = itemState.value
+                val baseLeft = cellWState.value * startItem.column
+                val baseTop = cellHState.value * startItem.row
+                var currentCol = startItem.column
+                var currentRow = startItem.row
+
+                val menuJob = scope.launch {
+                    delay(MENU_SHOW_MS)
+                    if (!didMove && !swiped && !resizingState.value()) {
+                        onMenuState.value(true)
+                        menuShown = true
+                    }
+                }
+
+                try {
+                    do {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        lastX = change.position.x
+                        lastY = change.position.y
+                        if (!didMove) {
+                            val dx = change.position.x - down.position.x
+                            val dy = change.position.y - down.position.y
+                            if (dx * dx + dy * dy > touchSlop * touchSlop) {
+                                if (SystemClock.uptimeMillis() - downTime >= DRAG_ACTIVATE_MS &&
+                                    !resizingState.value()
+                                ) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onMenuState.value(false)
+                                    // Grab from the finger's current spot so the
+                                    // icon never snaps when the drag begins.
+                                    grabX = change.position.x
+                                    grabY = change.position.y
+                                    didMove = true
+                                    onDragStartState.value()
+                                } else {
+                                    // A quick swipe is neither a menu press nor a tap.
+                                    swiped = true
+                                    menuJob.cancel()
+                                }
+                            }
+                        }
+                        if (didMove) {
+                            change.consume()
+                            val cellW = cellWState.value
+                            val cellH = cellHState.value
+                            if (cellW > 0f && cellH > 0f) {
+                                // Absolute pointer in grid space. cellOrigin
+                                // follows the translation, so adding the local
+                                // pointer cancels it out and there is no lag.
+                                val pointerX = cellOriginState.value().x +
+                                    change.position.x - gridOriginState.value().x
+                                val pointerY = cellOriginState.value().y +
+                                    change.position.y - gridOriginState.value().y
+                                val dragX = pointerX - baseLeft - grabX
+                                val dragY = pointerY - baseTop - grabY
+                                val nextCol = ((baseLeft + dragX) / cellW).roundToInt()
+                                    .coerceIn(0, HOME_ICON_COLUMNS - startItem.width)
+                                val nextRow = ((baseTop + dragY) / cellH).roundToInt()
+                                    .coerceIn(0, HOME_ICON_ROWS - startItem.height)
+                                onDragState.value(dragX, dragY, nextCol, nextRow)
+                                currentCol = nextCol
+                                currentRow = nextRow
+                            }
+                        }
+                        if (!change.pressed) break
+                    } while (true)
+                } finally {
+                    menuJob.cancel()
+                    if (didMove) onDragEndState.value(currentCol, currentRow)
+                }
+
+                if (!menuShown && !didMove && !swiped && !resizingState.value()) {
+                    onTapState.value()
                 }
             }
         }
