@@ -2,6 +2,7 @@ package frqme.isa.nori.ui.widgets
 
 import android.appwidget.AppWidgetHost
 import android.graphics.Rect
+import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -50,6 +52,7 @@ import frqme.isa.nori.R
 import frqme.isa.nori.audio.VisualizerState
 import frqme.isa.nori.drawer.AppInfo
 import frqme.isa.nori.settings.IconPackStyle
+import frqme.isa.nori.wallpaper.DepthSubjectImage
 import kotlin.math.roundToInt
 
 /**
@@ -86,6 +89,9 @@ fun WidgetLayer(
     onDragActive: (Boolean) -> Unit = {},
     /** Opens Nori's own Spotlight with the keyboard already focused. */
     onOpenSearch: () -> Unit = {},
+    /** Transparent subject PNG, drawn over clocks but under other home UI. */
+    depthCutout: Uri? = null,
+    depthCutoutAlpha: () -> Float = { 1f },
     modifier: Modifier = Modifier,
 ) {
     val bounds = remember { mutableStateMapOf<String, Rect>() }
@@ -96,43 +102,99 @@ fun WidgetLayer(
             .collect { map -> onBoundsState.value(map.values.filterNotNull()) }
     }
 
-    // The grid only reserves the dock, never the editor sheet: the sheet is an
-    // overlay, so opening or closing it cannot move a widget.
-    BoxWithConstraints(
-        modifier
-            .fillMaxSize()
-            .padding(bottom = DOCK_RESERVE)
-            .onGloballyPositioned { gridOrigin = it.positionInRoot() },
-    ) {
-        val cellWidth: Dp = maxWidth / WIDGET_COLUMNS
-        val cellHeight: Dp = maxHeight / WIDGET_ROWS
+    val clockItems = items.filter { it.type == WidgetType.CLOCK }
+    val foregroundItems = items.filterNot { it.type == WidgetType.CLOCK }
 
-        items.forEach { item ->
-            WidgetCell(
-                item = item,
-                others = items,
-                cellWidth = cellWidth,
-                cellHeight = cellHeight,
-                hazeState = hazeState,
-                host = host,
-                palette = palette,
-                accent = accent,
-                visualizer = visualizer,
-                apps = apps,
-                dockPackages = dockPackages,
-                iconPack = iconPack,
-                iconRadius = iconRadius,
-                packPackage = packPackage,
-                editing = editing,
-                selected = selectedId == item.id,
-                onSelect = onSelect,
-                onRemove = onRemove,
-                onChange = onChange,
-                onBounds = { rect -> bounds[item.id] = rect },
-                onDragActive = onDragActive,
-                onOpenSearch = onOpenSearch,
-                gridOrigin = gridOrigin,
+    // The full-screen cutout sits between the two widget passes: clocks go
+    // behind the detected subject, everything else stays in front of it.
+    Box(modifier.fillMaxSize()) {
+        // The grid only reserves the dock, never the editor sheet: the sheet is
+        // an overlay, so opening or closing it cannot move a widget.
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp)
+                .padding(bottom = DOCK_RESERVE)
+                .onGloballyPositioned { gridOrigin = it.positionInRoot() },
+        ) {
+            val cellWidth: Dp = maxWidth / WIDGET_COLUMNS
+            val cellHeight: Dp = maxHeight / WIDGET_ROWS
+
+            clockItems.forEach { item ->
+                WidgetCell(
+                    item = item,
+                    others = items,
+                    cellWidth = cellWidth,
+                    cellHeight = cellHeight,
+                    hazeState = hazeState,
+                    host = host,
+                    palette = palette,
+                    accent = accent,
+                    visualizer = visualizer,
+                    apps = apps,
+                    dockPackages = dockPackages,
+                    iconPack = iconPack,
+                    iconRadius = iconRadius,
+                    packPackage = packPackage,
+                    editing = editing,
+                    selected = selectedId == item.id,
+                    onSelect = onSelect,
+                    onRemove = onRemove,
+                    onChange = onChange,
+                    onBounds = { rect -> bounds[item.id] = rect },
+                    onDragActive = onDragActive,
+                    onOpenSearch = onOpenSearch,
+                    gridOrigin = gridOrigin,
+                )
+            }
+        }
+
+        if (depthCutout != null) {
+            DepthSubjectImage(
+                uri = depthCutout,
+                alpha = depthCutoutAlpha,
+                modifier = Modifier.fillMaxSize(),
             )
+        }
+
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 12.dp)
+                .padding(bottom = DOCK_RESERVE),
+        ) {
+            val cellWidth: Dp = maxWidth / WIDGET_COLUMNS
+            val cellHeight: Dp = maxHeight / WIDGET_ROWS
+
+            foregroundItems.forEach { item ->
+                WidgetCell(
+                    item = item,
+                    others = items,
+                    cellWidth = cellWidth,
+                    cellHeight = cellHeight,
+                    hazeState = hazeState,
+                    host = host,
+                    palette = palette,
+                    accent = accent,
+                    visualizer = visualizer,
+                    apps = apps,
+                    dockPackages = dockPackages,
+                    iconPack = iconPack,
+                    iconRadius = iconRadius,
+                    packPackage = packPackage,
+                    editing = editing,
+                    selected = selectedId == item.id,
+                    onSelect = onSelect,
+                    onRemove = onRemove,
+                    onChange = onChange,
+                    onBounds = { rect -> bounds[item.id] = rect },
+                    onDragActive = onDragActive,
+                    onOpenSearch = onOpenSearch,
+                    gridOrigin = gridOrigin,
+                )
+            }
         }
     }
 }

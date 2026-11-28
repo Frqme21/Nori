@@ -22,7 +22,26 @@ sealed interface WallpaperSource {
 
     /** A procedural gradient. */
     data class Gradient(val argbColors: List<Int>) : WallpaperSource
+
+    /**
+     * A locally generated depth wallpaper. The background is the original
+     * image; the cutout is a transparent PNG of the detected subject. Both are
+     * drawn with the same crop so the cutout lines up with the background.
+     */
+    data class DepthImage(
+        val backgroundUri: Uri,
+        val cutoutUri: Uri,
+        val bounds: DepthBounds,
+    ) : WallpaperSource
 }
+
+/** Normalized 0f..1f bounds of the detected subject in the source image. */
+data class DepthBounds(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float,
+)
 
 /**
  * A complete wallpaper entry.

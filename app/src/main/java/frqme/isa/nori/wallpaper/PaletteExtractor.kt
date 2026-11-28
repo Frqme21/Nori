@@ -25,6 +25,12 @@ object PaletteExtractor {
             }
         }.getOrNull().orEmpty().ifEmpty { fallback }
 
+        is WallpaperSource.DepthImage -> runCatching {
+            context.contentResolver.openInputStream(source.backgroundUri)?.use { stream ->
+                BitmapFactory.decodeStream(stream)?.let(::fromBitmap)
+            }
+        }.getOrNull().orEmpty().ifEmpty { fallback }
+
         is WallpaperSource.VideoUri -> runCatching {
             val retriever = MediaMetadataRetriever()
             try {
@@ -48,6 +54,9 @@ object PaletteExtractor {
             is WallpaperSource.Solid -> null
             is WallpaperSource.ImageUri -> runCatching {
                 context.contentResolver.openInputStream(source.uri)?.use { BitmapFactory.decodeStream(it) }
+            }.getOrNull()
+            is WallpaperSource.DepthImage -> runCatching {
+                context.contentResolver.openInputStream(source.backgroundUri)?.use { BitmapFactory.decodeStream(it) }
             }.getOrNull()
             is WallpaperSource.VideoUri -> runCatching {
                 val retriever = MediaMetadataRetriever()

@@ -108,6 +108,7 @@ import frqme.isa.nori.audio.rememberVisualizerState
 import frqme.isa.nori.belt.ArcTickerSwitcher
 import frqme.isa.nori.belt.BeltPhase
 import frqme.isa.nori.belt.BeltRail
+import frqme.isa.nori.belt.DepthActionChip
 import frqme.isa.nori.belt.DepthDeckSwitcher
 import frqme.isa.nori.belt.HexSCurveSwitcher
 import frqme.isa.nori.belt.OrbitArcSwitcher
@@ -174,8 +175,14 @@ import frqme.isa.nori.ui.widgets.SystemWidgetPickerDialog
 import frqme.isa.nori.wallpaper.PaletteExtractor
 import frqme.isa.nori.wallpaper.rememberParallaxController
 import frqme.isa.nori.wallpaper.CustomWallpapers
+import frqme.isa.nori.wallpaper.DepthBounds
+import frqme.isa.nori.wallpaper.DepthScanOverlay
+import frqme.isa.nori.wallpaper.DepthSegmentResult
+import frqme.isa.nori.wallpaper.DepthSegmenter
+import frqme.isa.nori.wallpaper.DepthWallpapers
 import frqme.isa.nori.wallpaper.IrisWallpaperLayer
 import frqme.isa.nori.wallpaper.WallpaperPreset
+import frqme.isa.nori.wallpaper.WallpaperSource
 import frqme.isa.nori.wallpaper.fallbackWallpaperPreset
 import frqme.isa.nori.wallpaper.starterWallpaperPresets
 import frqme.isa.nori.wallpaper.WallpaperCanvas
@@ -192,6 +199,25 @@ private data class PendingExternalWidget(
     val info: AppWidgetProviderInfo,
     val label: String,
 )
+
+private enum class DepthStage {
+    IDLE,
+    ZOOM_OUT,
+    SCANNING,
+    ZOOM_IN,
+}
+
+/** Keeps internal ML Kit / R8 exception text out of the visible toast. */
+private fun depthErrorLabel(error: Throwable): String {
+    val message = error.message?.trim().orEmpty()
+    return when {
+        message == "No clear subject found" -> message
+        message == "Could not read that wallpaper" -> message
+        message.contains("download", ignoreCase = true) ||
+            message.contains("module", ignoreCase = true) -> "Depth model is still downloading, try again"
+        else -> "Could not detect a subject"
+    }
+}
 
 /**
  * Root launcher surface. Phase 2 adds the long-press tilted belt on top of
@@ -219,7 +245,8 @@ fun NoriLauncherRoot(
     val density = LocalDensity.current
 
     var customPresets by remember { mutableStateOf(CustomWallpapers.load(context)) }
-    val presets = starterWallpaperPresets() + customPresets
+    var generatedPresets by remember { mutableStateOf(DepthWallpapers.load(context)) }
+    val presets = starterWallpaperPresets() + customPresets + generatedPresets
     val settingsStore = rememberLauncherSettingsStore()
     val settings = settingsStore.saved
     var onboardingStep by remember {
@@ -328,6 +355,28 @@ fun NoriLauncherRoot(
     var irisTapCenter by remember { mutableStateOf<Offset?>(null) }
     var irisAnimating by remember { mutableStateOf(false) }
     var irisTargetId by remember { mutableStateOf<String?>(null) }
+    val depthCutoutUri = (activePreset.source as? WallpaperSource.DepthImage)?.cutoutUri
+        ?.takeIf { !irisAnimating }
+
+    var depthStage by remember { mutableStateOf(DepthStage.IDLE) }
+    var depthSourcePreset by remember { mutableStateOf<WallpaperPreset?>(null) }
+    var depthResult by remember { mutableStateOf<DepthSegmentResult?>(null) }
+    var depthBounds by remember { mutableStateOf<DepthBounds?>(null) }
+    val depthZoom by animateFloatAsState(
+        targetValue = if (depthStage == DepthStage.ZOOM_OUT || depthStage == DepthStage.SCANNING) 1f else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow, dampingRatio = 0.86f),
+        label = "depth-zoom",
+    )
+    val depthElementsHidden by animateFloatAsState(
+        targetValue = if (depthStage == DepthStage.SCANNING) 1f else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "depth-elements-hidden",
+    )
+    val depthScanAlpha by animateFloatAsState(
+        targetValue = if (depthStage == DepthStage.SCANNING) 1f else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "depth-scan-alpha",
+    )
 
     fun setActiveWallpaper(index: Int) {
         if (presets.isEmpty()) return
@@ -358,7 +407,12 @@ fun NoriLauncherRoot(
     }
 
     fun deleteWallpaper(id: String) {
-        if (!CustomWallpapers.delete(context, id)) return
+        val removed = if (id.startsWith("depth_")) {
+            DepthWallpapers.delete(context, id)
+        } else {
+            CustomWallpapers.delete(context, id)
+        }
+        if (!removed) return
         val current = settingsStore.saved
         val nextActive = if (id == current.activeWallpaperId) {
             presets.firstOrNull { it.id != id }?.id ?: "wall-1"
@@ -372,6 +426,7 @@ fun NoriLauncherRoot(
             ),
         )
         customPresets = CustomWallpapers.load(context)
+        generatedPresets = DepthWallpapers.load(context)
     }
 
     // Dock editor: work on a draft so Cancel can restore everything, including
@@ -738,6 +793,83 @@ fun NoriLauncherRoot(
         }
     }
 
+    fun startDepthGeneration(preset: WallpaperPreset) {
+        if (depthStage != DepthStage.IDLE) return
+        if (!settings.depthWallpapersEnabled) {
+            showToast("Enable depth wallpapers in Settings first")
+            return
+        }
+        if (preset.source !is WallpaperSource.ImageUri) {
+            showToast("Depth works with image wallpapers")
+            return
+        }
+        setActiveWallpaper(preset.id)
+        controller.close()
+        settingsOpen = false
+        wallpaperManagerOpen = false
+        settingsStore.saved.hiddenWallpaperIds.let { hidden ->
+            if (preset.id in hidden) setWallpaperHidden(preset.id, false)
+        }
+        depthSourcePreset = preset
+        depthResult = null
+        depthBounds = null
+        depthStage = DepthStage.ZOOM_OUT
+    }
+
+    LaunchedEffect(depthStage) {
+        when (depthStage) {
+            DepthStage.IDLE -> Unit
+            DepthStage.ZOOM_OUT -> {
+                delay(420)
+                if (depthStage == DepthStage.ZOOM_OUT) depthStage = DepthStage.SCANNING
+            }
+            DepthStage.SCANNING -> {
+                val preset = depthSourcePreset
+                val uri = (preset?.source as? WallpaperSource.ImageUri)?.uri
+                if (uri == null) {
+                    showToast("Choose an image wallpaper first")
+                    depthStage = DepthStage.ZOOM_IN
+                    return@LaunchedEffect
+                }
+                val started = System.currentTimeMillis()
+                val outcome = withContext(Dispatchers.IO) {
+                    runCatching { DepthSegmenter.segment(context, uri) }
+                }
+                outcome.onSuccess { result ->
+                    depthResult = result
+                    depthBounds = result.bounds
+                }.onFailure { error ->
+                    error.printStackTrace()
+                    showToast(depthErrorLabel(error))
+                }
+                val remaining = 620L - (System.currentTimeMillis() - started)
+                if (remaining > 0) delay(remaining)
+                depthStage = DepthStage.ZOOM_IN
+            }
+            DepthStage.ZOOM_IN -> {
+                delay(460)
+                val result = depthResult
+                val source = depthSourcePreset
+                if (result != null && source != null) {
+                    val saved = withContext(Dispatchers.IO) {
+                        DepthWallpapers.save(context, source, result.cutout, result.bounds)
+                    }
+                    if (saved != null) {
+                        generatedPresets = DepthWallpapers.load(context)
+                        setActiveWallpaper(saved.id)
+                        showToast("Depth wallpaper saved - apply it in the selector")
+                    } else {
+                        showToast("Could not save depth wallpaper")
+                    }
+                }
+                depthSourcePreset = null
+                depthResult = null
+                depthBounds = null
+                depthStage = DepthStage.IDLE
+            }
+        }
+    }
+
     /** Marketplace Use: fetch bytes and run them through the normal importer. */
     /** Returns null on success, or the error text for the toast. */
     suspend fun applyMarketplaceTheme(theme: WorkshopTheme): String? = withContext(Dispatchers.IO) {
@@ -955,8 +1087,9 @@ fun NoriLauncherRoot(
                         // Slight overscan hides black edges while the wallpaper
                         // drifts. Offsets are read here in the layer phase, so a
                         // sensor tick cannot recompose the launcher tree.
-                        scaleX = parallaxScale
-                        scaleY = parallaxScale
+                        val depthSceneScale = 1f - 0.26f * depthZoom
+                        scaleX = parallaxScale * depthSceneScale
+                        scaleY = parallaxScale * depthSceneScale
                         translationX = parallax.offsetX.floatValue * parallaxShiftPx
                         translationY = parallax.offsetY.floatValue * parallaxShiftPx
                     }
@@ -990,6 +1123,26 @@ fun NoriLauncherRoot(
             }
         }
 
+        if (depthStage != DepthStage.IDLE) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val depthSceneScale = 1f - 0.26f * depthZoom
+                        alpha = depthScanAlpha
+                        scaleX = depthSceneScale
+                        scaleY = depthSceneScale
+                    },
+            ) {
+                DepthScanOverlay(
+                    sourceUri = (depthSourcePreset?.source as? WallpaperSource.ImageUri)?.uri,
+                    bounds = depthBounds,
+                    accent = accent,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+
         // Depth scrim keeps the editor islands legible over any wallpaper.
         Box(
             Modifier
@@ -1000,7 +1153,7 @@ fun NoriLauncherRoot(
 
         // One full-screen surface: long-press opens the belt, vertical drag
         // opens the drawer from anywhere on the home screen.
-        if (controller.phase == BeltPhase.CLOSED &&
+        if (controller.phase == BeltPhase.CLOSED && depthStage == DepthStage.IDLE &&
             !dockEditing && !widgetsEditing && !settingsOpen && !wallpaperManagerOpen &&
             !marketplaceOpen
         ) {
@@ -1172,7 +1325,7 @@ fun NoriLauncherRoot(
                 .graphicsLayer {
                     val t = controller.progress.value
                     val e = editProgress
-                    val scale = (1f - 0.25f * t) * (1f - 0.08f * e)
+                    val scale = (1f - 0.25f * t) * (1f - 0.08f * e) * (1f - 0.26f * depthZoom)
                     scaleX = scale
                     scaleY = scale
                     // Foreground drifts against the wallpaper for real depth.
@@ -1183,7 +1336,7 @@ fun NoriLauncherRoot(
                     cameraDistance = 16f * density.density
                     // No drawer dim: the frosted sheet supplies its own tint.
                     // Dock edit mode replaces the home layer with its overlay.
-                    alpha = (1f - 0.38f * t) * (1f - e)
+                    alpha = (1f - 0.38f * t) * (1f - e) * (1f - depthElementsHidden)
                 },
         ) {
             WidgetLayer(
@@ -1209,10 +1362,9 @@ fun NoriLauncherRoot(
                     forceDrawerFocus = true
                     drawerController.open()
                 },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .padding(horizontal = 12.dp),
+                depthCutout = depthCutoutUri,
+                depthCutoutAlpha = { 1f - depthElementsHidden },
+                modifier = Modifier.fillMaxSize(),
             )
 
             val blockedIconCells = widgetStore.saved.flatMap { w2 ->
@@ -1489,6 +1641,20 @@ fun NoriLauncherRoot(
                         .padding(top = 12.dp)
                         .graphicsLayer { alpha = controller.progress.value },
                 )
+
+                if (settings.depthWallpapersEnabled &&
+                    activePreset.source is WallpaperSource.ImageUri
+                ) {
+                    DepthActionChip(
+                        accent = accent,
+                        onClick = { startDepthGeneration(activePreset) },
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .statusBarsPadding()
+                            .padding(top = 64.dp)
+                            .graphicsLayer { alpha = controller.progress.value },
+                    )
+                }
 
                 BeltRail(
                     hazeState = hazeState,
@@ -1863,6 +2029,13 @@ fun NoriLauncherRoot(
                         settingsStore.saved.copy(parallaxIntensity = intensity.coerceIn(0f, 1f)),
                     )
                 },
+                onDepthWallpapersToggle = {
+                    settingsStore.save(
+                        settingsStore.saved.copy(
+                            depthWallpapersEnabled = !settings.depthWallpapersEnabled,
+                        ),
+                    )
+                },
                 iconPacks = iconPacks,
                 onIconPackChange = { pack ->
                     settingsStore.save(
@@ -1996,6 +2169,9 @@ fun NoriLauncherRoot(
                 onDelete = { id -> deleteWallpaper(id) },
                 onAddWallpaper = { pickWallpaperLauncher.launch("image/*") },
                 onOpenMarketplace = { openMarketplace("wallpapers") },
+                depthAvailable = settings.depthWallpapersEnabled &&
+                    activePreset.source is WallpaperSource.ImageUri,
+                onMakeDepth = { startDepthGeneration(activePreset) },
                 modifier = Modifier.fillMaxSize(),
             )
         }

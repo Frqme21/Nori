@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.FileUpload
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Refresh
@@ -97,6 +98,7 @@ fun SettingsScreen(
     onDockVisibleToggle: () -> Unit,
     onParallaxToggle: () -> Unit,
     onParallaxIntensityChange: (Float) -> Unit,
+    onDepthWallpapersToggle: () -> Unit,
     iconPacks: List<IconPackInfo>,
     onIconPackChange: (IconPackStyle) -> Unit,
     onIconPackPackageChange: (String?) -> Unit,
@@ -355,6 +357,19 @@ fun SettingsScreen(
                             )
                         }
                     }
+                    SettingsDivider()
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.Layers,
+                        title = "Depth wallpapers",
+                        subtitle = if (settings.depthWallpapersEnabled) {
+                            "Make depth button in the selector"
+                        } else {
+                            "Off · image wallpapers only"
+                        },
+                        checked = settings.depthWallpapersEnabled,
+                        accent = accent,
+                        onToggle = onDepthWallpapersToggle,
+                    )
                     SettingsDivider()
                     SettingsActionRow(
                         icon = Icons.Rounded.Wallpaper,

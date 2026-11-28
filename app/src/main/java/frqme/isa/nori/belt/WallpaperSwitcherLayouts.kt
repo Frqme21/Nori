@@ -873,3 +873,28 @@ fun SwitcherStylePill(
         }
     }
 }
+
+/** Top-center action that starts the local subject-segmentation flow. */
+@Composable
+fun DepthActionChip(
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(accent.copy(alpha = 0.92f))
+            .border(0.75.dp, Color.White.copy(alpha = 0.38f), RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = "MAKE DEPTH",
+            color = Color(0xFF0B101B),
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+        )
+    }
+}

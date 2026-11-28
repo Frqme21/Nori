@@ -67,6 +67,8 @@ fun WallpaperManagerScreen(
     onDelete: (String) -> Unit,
     onAddWallpaper: () -> Unit,
     onOpenMarketplace: () -> Unit,
+    depthAvailable: Boolean = false,
+    onMakeDepth: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var deleteCandidate by remember { mutableStateOf<String?>(null) }
@@ -192,6 +194,25 @@ fun WallpaperManagerScreen(
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
                         )
+                    }
+                    if (depthAvailable) {
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(24.dp))
+                                .background(Color.White.copy(alpha = 0.08f))
+                                .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
+                                .clickable(onClick = onMakeDepth)
+                                .padding(vertical = 18.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = "Make depth",
+                                color = Color.White.copy(alpha = 0.9f),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
                     }
                 }
             }

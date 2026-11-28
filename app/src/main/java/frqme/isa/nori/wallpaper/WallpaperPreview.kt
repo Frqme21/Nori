@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -32,28 +33,11 @@ fun WallpaperPreview(
             modifier = modifier,
         )
 
-        is WallpaperSource.ImageUri -> {
-            val context = LocalContext.current
-            val bitmap = remember(source.uri, context) {
-                runCatching {
-                    val stream = if (source.uri.scheme == "file") {
-                        source.uri.path?.let { java.io.FileInputStream(it) }
-                    } else {
-                        context.contentResolver.openInputStream(source.uri)
-                    }
-                    stream?.use { input -> BitmapFactory.decodeStream(input) }
-                }.getOrNull()?.asImageBitmap()
-            }
-            if (bitmap != null) {
-                Image(
-                    bitmap = bitmap,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = modifier,
-                )
-            } else {
-                Fallback(modifier)
-            }
+        is WallpaperSource.ImageUri -> UriPreview(source.uri, modifier)
+
+        is WallpaperSource.DepthImage -> Box(modifier) {
+            UriPreview(source.backgroundUri, Modifier.fillMaxSize())
+            DepthSubjectImage(source.cutoutUri, Modifier.fillMaxSize())
         }
 
         is WallpaperSource.Solid -> Box(modifier.background(Color(source.argb)))
@@ -63,6 +47,31 @@ fun WallpaperPreview(
         )
 
         is WallpaperSource.VideoUri -> Fallback(modifier)
+    }
+}
+
+@Composable
+private fun UriPreview(uri: android.net.Uri, modifier: Modifier) {
+    val context = LocalContext.current
+    val bitmap = remember(uri, context) {
+        runCatching {
+            val stream = if (uri.scheme == "file") {
+                uri.path?.let { java.io.FileInputStream(it) }
+            } else {
+                context.contentResolver.openInputStream(uri)
+            }
+            stream?.use { input -> BitmapFactory.decodeStream(input) }
+        }.getOrNull()?.asImageBitmap()
+    }
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = modifier,
+        )
+    } else {
+        Fallback(modifier)
     }
 }
 

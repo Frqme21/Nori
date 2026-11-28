@@ -22,8 +22,8 @@ android {
         applicationId = "frqme.isa.nori"
         minSdk = 35
         targetSdk = 37
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.0.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -44,9 +44,10 @@ android {
             isMinifyEnabled = false
         }
         release {
-            // R8 shrinks and obfuscates the production artifact.
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // R8 breaks ML Kit subject segmentation's internal Dagger wiring,
+            // so the release build stays unminified until that is fixed upstream.
+            isMinifyEnabled = false
+            isShrinkResources = false
             signingConfig = signingConfigs.getByName("release")
         }
     }
@@ -81,6 +82,8 @@ dependencies {
     implementation(libs.androidx.media3.ui)
     implementation(libs.material.color.utilities)
     implementation(libs.haze)
+    // On-device subject segmentation for locally generated depth wallpapers.
+    implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     testImplementation(libs.junit)

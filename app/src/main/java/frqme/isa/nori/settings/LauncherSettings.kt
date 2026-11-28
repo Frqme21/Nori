@@ -62,6 +62,8 @@ data class LauncherSettings(
     val hiddenAppPackages: Set<String> = emptySet(),
     /** Also omit hidden apps from explicit Spotlight searches. */
     val hideHiddenAppsEverywhere: Boolean = false,
+    /** Enables the local ML Kit "make depth wallpaper" action. */
+    val depthWallpapersEnabled: Boolean = false,
     /** Gyroscope-driven wallpaper depth; sensor sleeps while off. */
     val parallaxEnabled: Boolean = true,
     /** Strength of the parallax shift, 0f (none) to 1f (full). */
@@ -117,6 +119,7 @@ class LauncherSettingsStore(context: Context) {
                 ?.toSet()
                 ?: emptySet(),
             hideHiddenAppsEverywhere = prefs.getBoolean("hideHiddenAppsEverywhere", false),
+            depthWallpapersEnabled = prefs.getBoolean("depthWallpapersEnabled", false),
             parallaxEnabled = prefs.getBoolean("parallaxEnabled", true),
             parallaxIntensity = prefs.getFloat("parallaxIntensity", 0.6f).coerceIn(0f, 1f),
             hasCompletedOnboarding = prefs.getBoolean("hasCompletedOnboarding", false),
@@ -140,6 +143,7 @@ class LauncherSettingsStore(context: Context) {
             .putBoolean("autoOpenKeyboard", settings.autoOpenKeyboard)
             .putString("hiddenAppPackages", settings.hiddenAppPackages.joinToString(","))
             .putBoolean("hideHiddenAppsEverywhere", settings.hideHiddenAppsEverywhere)
+            .putBoolean("depthWallpapersEnabled", settings.depthWallpapersEnabled)
             .putBoolean("parallaxEnabled", settings.parallaxEnabled)
             .putFloat("parallaxIntensity", settings.parallaxIntensity.coerceIn(0f, 1f))
             .putBoolean("hasCompletedOnboarding", settings.hasCompletedOnboarding)
