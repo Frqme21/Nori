@@ -47,6 +47,10 @@ data class LauncherSettings(
     val hiddenAppPackages: Set<String> = emptySet(),
     /** Also omit hidden apps from explicit Spotlight searches. */
     val hideHiddenAppsEverywhere: Boolean = false,
+    /** Gyroscope-driven wallpaper depth; sensor sleeps while off. */
+    val parallaxEnabled: Boolean = true,
+    /** Strength of the parallax shift, 0f (none) to 1f (full). */
+    val parallaxIntensity: Float = 0.6f,
 )
 
 class LauncherSettingsStore(context: Context) {
@@ -90,6 +94,8 @@ class LauncherSettingsStore(context: Context) {
                 ?.toSet()
                 ?: emptySet(),
             hideHiddenAppsEverywhere = prefs.getBoolean("hideHiddenAppsEverywhere", false),
+            parallaxEnabled = prefs.getBoolean("parallaxEnabled", true),
+            parallaxIntensity = prefs.getFloat("parallaxIntensity", 0.6f).coerceIn(0f, 1f),
         )
     }
 
@@ -109,6 +115,8 @@ class LauncherSettingsStore(context: Context) {
             .putBoolean("autoOpenKeyboard", settings.autoOpenKeyboard)
             .putString("hiddenAppPackages", settings.hiddenAppPackages.joinToString(","))
             .putBoolean("hideHiddenAppsEverywhere", settings.hideHiddenAppsEverywhere)
+            .putBoolean("parallaxEnabled", settings.parallaxEnabled)
+            .putFloat("parallaxIntensity", settings.parallaxIntensity.coerceIn(0f, 1f))
             .apply()
         saved = settings
     }

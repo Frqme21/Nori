@@ -147,6 +147,7 @@ import frqme.isa.nori.ui.widgets.rememberNoriAppWidgetHost
 import frqme.isa.nori.ui.widgets.rememberWidgetSettingsStore
 import frqme.isa.nori.ui.widgets.SystemWidgetPickerDialog
 import frqme.isa.nori.wallpaper.PaletteExtractor
+import frqme.isa.nori.wallpaper.rememberParallaxController
 import frqme.isa.nori.wallpaper.CustomWallpapers
 import frqme.isa.nori.wallpaper.IrisWallpaperLayer
 import frqme.isa.nori.wallpaper.WallpaperPreset
@@ -193,6 +194,13 @@ fun NoriLauncherRoot(
     val settings = settingsStore.saved
     val widgetStore = rememberWidgetSettingsStore()
     val appWidgetHost = rememberNoriAppWidgetHost()
+    val parallax = rememberParallaxController(enabled = settings.parallaxEnabled)
+    // Sensor ticks never touch composition: these are plain values captured by
+    // graphicsLayer lambdas, which read the live offsets in the layer phase.
+    val parallaxIntensity = if (settings.parallaxEnabled) settings.parallaxIntensity else 0f
+    val parallaxScale = 1f + 0.10f * parallaxIntensity
+    val parallaxShiftPx = with(density) { (22f * parallaxIntensity).dp.toPx() }
+    val foregroundShiftPx = with(density) { (4f * parallaxIntensity).dp.toPx() }
     val homeIconStore = rememberHomeIconStore()
     val visiblePresets = remember(presets, settings.hiddenWallpaperIds) {
         val visible = presets.filter { it.id !in settings.hiddenWallpaperIds }
@@ -247,6 +255,8 @@ fun NoriLauncherRoot(
                         ls.put("autoOpenKeyboard", sObj.autoOpenKeyboard)
                         ls.put("hiddenAppPackages", JSONArray(sObj.hiddenAppPackages.toList()))
                         ls.put("hideHiddenAppsEverywhere", sObj.hideHiddenAppsEverywhere)
+                        ls.put("parallaxEnabled", sObj.parallaxEnabled)
+                        ls.put("parallaxIntensity", sObj.parallaxIntensity.toDouble())
                         rice.put("launcherSettings", ls)
                         // home icons
                         val hiPrefs = context.getSharedPreferences("nori_home_icons", Context.MODE_PRIVATE)
@@ -334,6 +344,10 @@ fun NoriLauncherRoot(
                                             .toSet()
                                     }.getOrDefault(emptySet()),
                                     hideHiddenAppsEverywhere = ls.optBoolean("hideHiddenAppsEverywhere", false),
+                                    parallaxEnabled = ls.optBoolean("parallaxEnabled", true),
+                                    parallaxIntensity = ls.optDouble("parallaxIntensity", 0.6)
+                                        .toFloat()
+                                        .coerceIn(0f, 1f),
                                 )
                                 settingsStore.save(newSettings)
                             }
@@ -891,10 +905,13 @@ fun NoriLauncherRoot(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    // Keep the wallpaper untransformed while the dock is being
-                    // edited so Haze can sample it at native resolution.
-                    scaleX = 1f
-                    scaleY = 1f
+                    // Slight overscan hides black edges while the wallpaper
+                    // drifts. Offsets are read here in the layer phase, so a
+                    // sensor tick cannot recompose the launcher tree.
+                    scaleX = parallaxScale
+                    scaleY = parallaxScale
+                    translationX = parallax.offsetX.floatValue * parallaxShiftPx
+                    translationY = parallax.offsetY.floatValue * parallaxShiftPx
                 }
                 .then(
                     if (folderBlur > 0.dp) {
@@ -1114,6 +1131,9 @@ fun NoriLauncherRoot(
                     val scale = (1f - 0.25f * t) * (1f - 0.08f * e)
                     scaleX = scale
                     scaleY = scale
+                    // Foreground drifts against the wallpaper for real depth.
+                    translationX = -parallax.offsetX.floatValue * foregroundShiftPx
+                    translationY = -parallax.offsetY.floatValue * foregroundShiftPx
                     rotationZ = TiltDirection.RIGHT.homeRotationZ * sideAnim.value * t
                     rotationY = TiltDirection.RIGHT.homeRotationY * sideAnim.value * t
                     cameraDistance = 16f * density.density
@@ -1706,6 +1726,16 @@ fun NoriLauncherRoot(
                 },
                 onDockVisibleToggle = {
                     settingsStore.save(settingsStore.saved.copy(dockVisible = !settings.dockVisible))
+                },
+                onParallaxToggle = {
+                    settingsStore.save(
+                        settingsStore.saved.copy(parallaxEnabled = !settings.parallaxEnabled),
+                    )
+                },
+                onParallaxIntensityChange = { intensity ->
+                    settingsStore.save(
+                        settingsStore.saved.copy(parallaxIntensity = intensity.coerceIn(0f, 1f)),
+                    )
                 },
                 iconPacks = iconPacks,
                 onIconPackChange = { pack ->

@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded._3dRotation
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewStream
 import androidx.compose.material.icons.rounded.Wallpaper
@@ -85,6 +86,8 @@ fun SettingsScreen(
     onHomeIconsToggle: () -> Unit,
     onSwipeDownNotificationsToggle: () -> Unit,
     onDockVisibleToggle: () -> Unit,
+    onParallaxToggle: () -> Unit,
+    onParallaxIntensityChange: (Float) -> Unit,
     iconPacks: List<IconPackInfo>,
     onIconPackChange: (IconPackStyle) -> Unit,
     onIconPackPackageChange: (String?) -> Unit,
@@ -282,6 +285,46 @@ fun SettingsScreen(
                         accent = accent,
                         onToggle = onSwipeDownNotificationsToggle,
                     )
+                    SettingsDivider()
+                    SettingsToggleRow(
+                        icon = Icons.Rounded._3dRotation,
+                        title = "3D Parallax Wallpaper",
+                        subtitle = if (settings.parallaxEnabled) {
+                            "Gyroscope depth · ${(settings.parallaxIntensity * 100).roundToInt()}%"
+                        } else {
+                            "Off · sensor asleep"
+                        },
+                        checked = settings.parallaxEnabled,
+                        accent = accent,
+                        onToggle = onParallaxToggle,
+                    )
+                    if (settings.parallaxEnabled) {
+                        Column(
+                            Modifier.padding(start = 42.dp, end = 6.dp, bottom = 6.dp),
+                        ) {
+                            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+                                Text(
+                                    text = "Parallax intensity",
+                                    color = Color.White.copy(alpha = 0.78f),
+                                    fontSize = 13.sp,
+                                )
+                                Text(
+                                    text = "${(settings.parallaxIntensity * 100).roundToInt()}%",
+                                    color = Color.White.copy(alpha = 0.55f),
+                                    fontSize = 12.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                )
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            Slider(
+                                value = settings.parallaxIntensity,
+                                onValueChange = onParallaxIntensityChange,
+                                valueRange = 0f..1f,
+                                steps = 9,
+                                colors = accentSliderColors(accent),
+                            )
+                        }
+                    }
                     SettingsDivider()
                     SettingsActionRow(
                         icon = Icons.Rounded.Wallpaper,
