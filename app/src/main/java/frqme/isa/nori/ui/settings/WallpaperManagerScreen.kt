@@ -60,11 +60,13 @@ fun WallpaperManagerScreen(
     activeId: String,
     hiddenIds: Set<String>,
     hazeState: HazeState,
+    accent: Color = Color.White,
     onBack: () -> Unit,
     onSelect: (String, Offset) -> Unit,
     onToggleHidden: (String) -> Unit,
     onDelete: (String) -> Unit,
     onAddWallpaper: () -> Unit,
+    onOpenMarketplace: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var deleteCandidate by remember { mutableStateOf<String?>(null) }
@@ -153,22 +155,44 @@ fun WallpaperManagerScreen(
                 }
             }
             item {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
-                        .clickable(onClick = onAddWallpaper)
-                        .padding(vertical = 18.dp),
-                    contentAlignment = Alignment.Center,
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text(
-                        text = "+ Add wallpaper",
-                        color = Color.White.copy(alpha = 0.9f),
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(Color.White.copy(alpha = 0.08f))
+                            .border(0.75.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(24.dp))
+                            .clickable(onClick = onAddWallpaper)
+                            .padding(vertical = 18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "+ Add wallpaper",
+                            color = Color.White.copy(alpha = 0.9f),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(accent.copy(alpha = 0.14f))
+                            .border(0.75.dp, accent.copy(alpha = 0.34f), RoundedCornerShape(24.dp))
+                            .clickable(onClick = onOpenMarketplace)
+                            .padding(vertical = 18.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "Marketplace",
+                            color = accent,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
                 }
             }
 

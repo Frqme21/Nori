@@ -6,8 +6,12 @@ import android.app.PendingIntent
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
+import android.content.ContentValues
 import android.content.Intent
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.Settings as AndroidSettings
+import android.widget.Toast
 import android.net.Uri
 import android.graphics.Rect
 import android.content.Context
@@ -128,6 +132,7 @@ import frqme.isa.nori.homeicons.clamped
 import frqme.isa.nori.homeicons.fits
 import frqme.isa.nori.homeicons.nextFreeIconPosition
 import frqme.isa.nori.homeicons.rememberHomeIconStore
+import frqme.isa.nori.settings.RiceArchive
 import frqme.isa.nori.settings.rememberLauncherSettingsStore
 import frqme.isa.nori.settings.DrawerStyle
 import frqme.isa.nori.settings.IconPackStyle
@@ -145,7 +150,10 @@ import frqme.isa.nori.ui.home.rememberDockSettingsStore
 import frqme.isa.nori.ui.press.pressScale
 import frqme.isa.nori.ui.settings.HiddenAppsScreen
 import frqme.isa.nori.ui.settings.SettingsScreen
+import frqme.isa.nori.ui.settings.ThemeMarketplaceScreen
 import frqme.isa.nori.ui.settings.WallpaperManagerScreen
+import frqme.isa.nori.workshop.WorkshopApi
+import frqme.isa.nori.workshop.WorkshopTheme
 import frqme.isa.nori.ui.widgets.WidgetEditorSheet
 import frqme.isa.nori.ui.widgets.WidgetProviderChoice
 import frqme.isa.nori.ui.widgets.WidgetItem
@@ -202,6 +210,8 @@ fun NoriLauncherRoot(
     modifier: Modifier = Modifier,
     /** Bumped by MainActivity on every fresh HOME intent. */
     homeIntentTick: Int = 0,
+    /** Bumped when the GitHub OAuth deep link returns to Nori. */
+    authTick: Int = 0,
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
@@ -269,68 +279,13 @@ fun NoriLauncherRoot(
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch(Dispatchers.IO) {
             try {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    ZipOutputStream(BufferedOutputStream(out)).use { zos ->
-                        // Build rice.json
-                        val rice = JSONObject()
-                        rice.put("version", 1)
-                        // launcher settings
-                        val ls = JSONObject()
-                        val sObj = settingsStore.saved
-                        ls.put("beltSide", sObj.beltSide.name)
-                        ls.put("dockVisible", sObj.dockVisible)
-                        ls.put("iconPack", sObj.iconPack.name)
-                        ls.put("iconPackPackage", sObj.iconPackPackage ?: JSONObject.NULL)
-                        ls.put("iconCornerRadius", sObj.iconCornerRadius.toDouble())
-                        ls.put("activeWallpaperId", sObj.activeWallpaperId)
-                        ls.put("hiddenWallpaperIds", JSONArray(sObj.hiddenWallpaperIds.toList()))
-                        ls.put("homeIconsEnabled", sObj.homeIconsEnabled)
-                        ls.put("homeIconSize", sObj.homeIconSize.toDouble())
-                        ls.put("swipeDownNotifications", sObj.swipeDownNotifications)
-                        ls.put("drawerStyle", sObj.drawerStyle.name)
-                        ls.put("wallpaperSwitcherStyle", sObj.wallpaperSwitcherStyle.name)
-                        ls.put("autoOpenKeyboard", sObj.autoOpenKeyboard)
-                        ls.put("hiddenAppPackages", JSONArray(sObj.hiddenAppPackages.toList()))
-                        ls.put("hideHiddenAppsEverywhere", sObj.hideHiddenAppsEverywhere)
-                        ls.put("parallaxEnabled", sObj.parallaxEnabled)
-                        ls.put("parallaxIntensity", sObj.parallaxIntensity.toDouble())
-                        ls.put("hasCompletedOnboarding", sObj.hasCompletedOnboarding)
-                        rice.put("launcherSettings", ls)
-                        // dock
-                        val dock = JSONObject()
-                        val dObj = dockStore.saved
-                        dock.put("packages", JSONArray(dObj.packages))
-                        dock.put("slotCount", dObj.slotCount)
-                        dock.put("opacity", dObj.opacity.toDouble())
-                        dock.put("blur", dObj.blur.toDouble())
-                        dock.put("radius", dObj.radius.toDouble())
-                        dock.put("wallpaperIndex", dObj.wallpaperIndex)
-                        rice.put("dockSettings", dock)
-                        // home icons
-                        val hiPrefs = context.getSharedPreferences("nori_home_icons", Context.MODE_PRIVATE)
-                        rice.put("homeIconsJson", hiPrefs.getString("items", "[]") ?: "[]")
-                        // widgets
-                        val wPrefs = context.getSharedPreferences("nori_widgets", Context.MODE_PRIVATE)
-                        rice.put("widgetsJson", wPrefs.getString("items", "[]") ?: "[]")
-                        // write rice.json
-                        zos.putNextEntry(ZipEntry("rice.json"))
-                        zos.write(rice.toString(2).toByteArray())
-                        zos.closeEntry()
-                        // wallpapers
-                        if (exportIncludeWallpapers) {
-                            val wpDir = File(context.filesDir, "wallpapers")
-                            if (wpDir.exists() && wpDir.isDirectory) {
-                                wpDir.listFiles()?.forEach { f ->
-                                    if (f.isFile) {
-                                        zos.putNextEntry(ZipEntry("wallpapers/" + f.name))
-                                        FileInputStream(f).use { fis -> fis.copyTo(zos) }
-                                        zos.closeEntry()
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+                val bytes = RiceArchive.export(
+                    context,
+                    settingsStore.saved,
+                    dockStore.saved,
+                    exportIncludeWallpapers,
+                )
+                context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
             } catch (e: Exception) {
                 e.printStackTrace()
             }
@@ -342,179 +297,16 @@ fun NoriLauncherRoot(
         scope.launch(Dispatchers.IO) {
             try {
                 context.contentResolver.openInputStream(uri)?.use { input ->
-                    ZipInputStream(BufferedInputStream(input)).use { zis ->
-                        var entry = zis.nextEntry
-                        var riceJsonStr: String? = null
-                        while (entry != null) {
-                            val name = entry.name
-                            if (name == "rice.json") {
-                                riceJsonStr = zis.readBytes().toString(Charsets.UTF_8)
-                            } else if (name.startsWith("wallpapers/") && !entry.isDirectory) {
-                                val safeName = File(name).name
-                                if (safeName.isNotBlank() && !safeName.contains("..")) {
-                                    val wpDir = File(context.filesDir, "wallpapers")
-                                    wpDir.mkdirs()
-                                    val outFile = File(wpDir, safeName)
-                                    outFile.outputStream().use { fos -> zis.copyTo(fos) }
-                                }
-                            }
-                            zis.closeEntry()
-                            entry = zis.nextEntry
-                        }
-                        if (riceJsonStr != null) {
-                            val rice = JSONObject(riceJsonStr)
-                            val installedPackages = installedLauncherPackages(context)
-                            // restore launcher settings
-                            if (rice.has("launcherSettings")) {
-                                val ls = rice.getJSONObject("launcherSettings")
-                                val newSettings = settingsStore.saved.copy(
-                                    beltSide = runCatching { TiltDirection.valueOf(ls.optString("beltSide", "RIGHT")) }.getOrDefault(TiltDirection.RIGHT),
-                                    dockVisible = ls.optBoolean("dockVisible", true),
-                                    iconPack = runCatching { IconPackStyle.valueOf(ls.optString("iconPack", "SYSTEM")) }.getOrDefault(IconPackStyle.SYSTEM),
-                                    iconPackPackage = if (ls.isNull("iconPackPackage")) null else ls.optString("iconPackPackage"),
-                                    iconCornerRadius = ls.optDouble("iconCornerRadius", 14.0).toFloat(),
-                                    activeWallpaperId = ls.optString("activeWallpaperId", "wall-1"),
-                                    hiddenWallpaperIds = runCatching {
-                                        val arr = ls.optJSONArray("hiddenWallpaperIds") ?: JSONArray()
-                                        (0 until arr.length()).map { arr.getString(it) }.toSet()
-                                    }.getOrDefault(emptySet()),
-                                    homeIconsEnabled = ls.optBoolean("homeIconsEnabled", false),
-                                    homeIconSize = ls.optDouble("homeIconSize", 48.0).toFloat(),
-                                    swipeDownNotifications = ls.optBoolean("swipeDownNotifications", true),
-                                    drawerStyle = runCatching {
-                                        DrawerStyle.valueOf(ls.optString("drawerStyle", "GRID"))
-                                    }.getOrDefault(DrawerStyle.GRID),
-                                    // Older rice files had no style key: keep Belt
-                                    // so imports never silently change the layout.
-                                    wallpaperSwitcherStyle = runCatching {
-                                        WallpaperSwitcherStyle.valueOf(
-                                            ls.optString(
-                                                "wallpaperSwitcherStyle",
-                                                WallpaperSwitcherStyle.BELT.name,
-                                            ),
-                                        )
-                                    }.getOrDefault(WallpaperSwitcherStyle.BELT),
-                                    autoOpenKeyboard = ls.optBoolean("autoOpenKeyboard", true),
-                                    hiddenAppPackages = runCatching {
-                                        val arr = ls.optJSONArray("hiddenAppPackages") ?: JSONArray()
-                                        (0 until arr.length())
-                                            .map { arr.optString(it) }
-                                            .filter { it.isNotBlank() }
-                                            .toSet()
-                                    }.getOrDefault(emptySet()),
-                                    hideHiddenAppsEverywhere = ls.optBoolean("hideHiddenAppsEverywhere", false),
-                                    parallaxEnabled = ls.optBoolean("parallaxEnabled", true),
-                                    parallaxIntensity = ls.optDouble("parallaxIntensity", 0.6)
-                                        .toFloat()
-                                        .coerceIn(0f, 1f),
-                                    // Older files predate onboarding; keep the
-                                    // current device's tutorial state.
-                                    hasCompletedOnboarding = if (ls.has("hasCompletedOnboarding")) {
-                                        ls.optBoolean("hasCompletedOnboarding", false)
-                                    } else {
-                                        settingsStore.saved.hasCompletedOnboarding
-                                    },
-                                )
-                                settingsStore.save(newSettings)
-                            }
-                            // restore home icons
-                            if (rice.has("homeIconsJson")) {
-                                runCatching {
-                                    val raw = rice.optString("homeIconsJson", "[]")
-                                    val arr = JSONArray(raw)
-                                    val items = (0 until arr.length()).mapNotNull { i: Int ->
-                                        val obj = arr.optJSONObject(i) ?: return@mapNotNull null
-                                        val isFolder = obj.optBoolean("isFolder", false)
-                                        val pkg = obj.optString("packageName", "")
-                                        if (!isFolder && pkg.isBlank()) return@mapNotNull null
-                                        val folderPkgs = obj.optJSONArray("folderPackages")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() } } ?: emptyList()
-                                        HomeIconItem(
-                                            id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
-                                            packageName = pkg,
-                                            column = obj.optInt("column", 0),
-                                            row = obj.optInt("row", 0),
-                                            width = obj.optInt("width", 1),
-                                            height = obj.optInt("height", 1),
-                                            isFolder = isFolder,
-                                            folderName = obj.optString("folderName", "Folder"),
-                                            folderPackages = folderPkgs,
-                                        ).clamped()
-                                    }
-                                    homeIconStore.save(
-                                        sanitizeImportedIcons(items, installedPackages),
-                                    )
-                                }
-                            }
-                            // restore dock with installed-app fallbacks
-                            val dockObj = rice.optJSONObject("dockSettings")
-                                ?: rice.optJSONObject("dock")
-                            val importedDock = if (dockObj != null) {
-                                val packages = dockObj.optJSONArray("packages")
-                                    ?.let { arr -> (0 until arr.length()).map { arr.optString(it) } }
-                                    ?.filter { it.isNotBlank() }
-                                    ?: dockStore.saved.packages
-                                DockSettings(
-                                    packages = packages,
-                                    slotCount = dockObj.optInt("slotCount", dockStore.saved.slotCount),
-                                    opacity = dockObj.optDouble("opacity", dockStore.saved.opacity.toDouble()).toFloat(),
-                                    blur = dockObj.optDouble("blur", dockStore.saved.blur.toDouble()).toFloat(),
-                                    radius = dockObj.optDouble("radius", dockStore.saved.radius.toDouble()).toFloat(),
-                                    wallpaperIndex = dockObj.optInt("wallpaperIndex", dockStore.saved.wallpaperIndex),
-                                )
-                            } else {
-                                dockStore.saved
-                            }
-                            dockStore.save(resolveImportedDock(context, importedDock))
-                            // restore widgets
-                            if (rice.has("widgetsJson")) {
-                                runCatching {
-                                    val raw = rice.optString("widgetsJson", "[]")
-                                    val arr = JSONArray(raw)
-                                    val items = (0 until arr.length()).mapNotNull { i: Int ->
-                                        val obj = arr.optJSONObject(i) ?: return@mapNotNull null
-                                        val type = runCatching { WidgetType.valueOf(obj.optString("type", WidgetType.CLOCK.name)) }.getOrNull() ?: return@mapNotNull null
-                                        WidgetItem(
-                                            id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
-                                            type = type,
-                                            column = obj.optInt("column", 0),
-                                            row = obj.optInt("row", 0),
-                                            width = obj.optInt("width", type.defaultWidth),
-                                            height = obj.optInt("height", type.defaultHeight),
-                                            shape = runCatching { WidgetShape.valueOf(obj.optString("shape", WidgetShape.SOFT.name)) }.getOrDefault(WidgetShape.SOFT),
-                                            cornerRadius = obj.optDouble("cornerRadius", 20.0).toFloat(),
-                                            clockTheme = runCatching { ClockTheme.valueOf(obj.optString("clockTheme", ClockTheme.PAPER.name)) }.getOrDefault(ClockTheme.PAPER),
-                                            clockScale = obj.optDouble("clockScale", 1.0).toFloat(),
-                                            clockGlass = obj.optBoolean("clockGlass", false),
-                                            clockBlur = obj.optDouble("clockBlur", 16.0).toFloat(),
-                                            showTime = obj.optBoolean("showTime", true),
-                                            showDate = obj.optBoolean("showDate", true),
-                                            showSeconds = obj.optBoolean("showSeconds", false),
-                                            showArtwork = obj.optBoolean("showArtwork", true),
-                                            showMediaInfo = obj.optBoolean("showMediaInfo", true),
-                                            showMediaControls = obj.optBoolean("showMediaControls", true),
-                                            showShortcutLabels = obj.optBoolean("showShortcutLabels", false),
-                                            shortcutPackages = obj.optJSONArray("shortcutPackages")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct().take(4) } ?: emptyList(),
-                                            visualizerShape = runCatching { VisualizerShape.valueOf(obj.optString("visualizerShape", VisualizerShape.BARS.name)) }.getOrDefault(VisualizerShape.BARS),
-                                            visualizerBackground = runCatching { VisualizerBackground.valueOf(obj.optString("visualizerBackground", VisualizerBackground.GLOW.name)) }.getOrDefault(VisualizerBackground.GLOW),
-                                            searchMode = runCatching { SearchMode.valueOf(obj.optString("searchMode", SearchMode.APPS.name)) }.getOrDefault(SearchMode.APPS),
-                                            showAccentBorder = obj.optBoolean("showAccentBorder", true),
-                                            appWidgetId = obj.optInt("appWidgetId", -1),
-                                        ).clamped().takeIf {
-                                            it.type != WidgetType.EXTERNAL || it.appWidgetId >= 0
-                                        }
-                                    }
-                                    widgetStore.save(items)
-                                    // Imported ids belong to another host; drop any local
-                                    // bindings that are not in the restored layout.
-                                    appWidgetHost.deleteUnusedAppWidgetIds(items)
-                                }
-                            }
-                            // reload UI state on main thread
-                            withContext(Dispatchers.Main) {
-                                customPresets = CustomWallpapers.load(context)
-                            }
-                        }
-                    }
+                    RiceArchive.applyImported(
+                        context,
+                        input.readBytes(),
+                        settingsStore,
+                        dockStore,
+                        homeIconStore,
+                        widgetStore,
+                        appWidgetHost,
+                        onWallpapersReloaded = { customPresets = CustomWallpapers.load(context) },
+                    )
                 }
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -617,6 +409,9 @@ fun NoriLauncherRoot(
     var hiddenAppsOpen by remember { mutableStateOf(false) }
     var hiddenAppsReturnsToSettings by remember { mutableStateOf(false) }
     var systemWidgetPickerOpen by remember { mutableStateOf(false) }
+    var marketplaceOpen by remember { mutableStateOf(false) }
+    /** Where Back lands after leaving the Theme Hub. */
+    var marketplaceReturnsTo by remember { mutableStateOf("home") }
 
     fun openSettings() {
         controller.close()
@@ -629,6 +424,22 @@ fun NoriLauncherRoot(
         settingsOpen = false
         wallpaperManagerOpen = true
         wallpaperReturnsToSettings = fromSettings
+    }
+
+    fun openMarketplace(returnTo: String) {
+        controller.close()
+        settingsOpen = false
+        wallpaperManagerOpen = false
+        marketplaceReturnsTo = returnTo
+        marketplaceOpen = true
+    }
+
+    fun closeMarketplace() {
+        marketplaceOpen = false
+        when (marketplaceReturnsTo) {
+            "settings" -> settingsOpen = true
+            "wallpapers" -> wallpaperManagerOpen = true
+        }
     }
 
     fun openHiddenApps() {
@@ -884,6 +695,8 @@ fun NoriLauncherRoot(
         settingsOpen = false
         wallpaperManagerOpen = false
         wallpaperReturnsToSettings = false
+        marketplaceOpen = false
+        marketplaceReturnsTo = "home"
         forceDrawerFocus = false
         drawerController.close()
         controller.close()
@@ -915,6 +728,72 @@ fun NoriLauncherRoot(
         awaitingDefaultRole = false
         sawWallpaperOpen = false
         onboardingStep = OnboardingStep.LONG_PRESS
+    }
+
+    fun showToast(message: String) {
+        scope.launch(Dispatchers.Main) {
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Marketplace Use: fetch bytes and run them through the normal importer. */
+    /** Returns null on success, or the error text for the toast. */
+    suspend fun applyMarketplaceTheme(theme: WorkshopTheme): String? = withContext(Dispatchers.IO) {
+        try {
+            val bytes = WorkshopApi.downloadTheme(
+                WorkshopApi.ThemeRef(theme.id, theme.fileUrl),
+            )
+            RiceArchive.applyImported(
+                context, bytes, settingsStore, dockStore, homeIconStore, widgetStore,
+                appWidgetHost,
+                onWallpapersReloaded = { customPresets = CustomWallpapers.load(context) },
+            )
+            withContext(Dispatchers.Main) {
+                returnToHome()
+                showToast("Applied ${theme.name}")
+            }
+            null
+        } catch (e: Exception) {
+            e.printStackTrace()
+            e.message?.takeIf { it.isNotBlank() } ?: "unknown error"
+        }
+    }
+
+    /** Marketplace Download: write the archive into the public Downloads folder. */
+    suspend fun downloadMarketplaceTheme(theme: WorkshopTheme): String? = withContext(Dispatchers.IO) {
+        try {
+            val bytes = WorkshopApi.downloadTheme(
+                WorkshopApi.ThemeRef(theme.id, theme.fileUrl),
+            )
+            val slug = theme.name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+                .trim('_')
+                .ifBlank { "nori-theme" }
+            val fileName = if (slug.endsWith(".nori", true)) slug else "$slug.nori"
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+                put(MediaStore.Downloads.MIME_TYPE, "application/zip")
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = context.contentResolver.insert(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                values,
+            ) ?: return@withContext "could not create Downloads entry"
+            val output = context.contentResolver.openOutputStream(uri)
+            if (output == null) {
+                context.contentResolver.delete(uri, null, null)
+                return@withContext "could not open Downloads entry"
+            }
+            output.use { it.write(bytes) }
+            values.clear()
+            values.put(MediaStore.Downloads.IS_PENDING, 0)
+            context.contentResolver.update(uri, values, null, null)
+            withContext(Dispatchers.Main) { showToast("Saved $fileName to Downloads") }
+            null
+        } catch (e: Exception) {
+            e.printStackTrace()
+            e.message?.takeIf { it.isNotBlank() } ?: "unknown error"
+        }
     }
 
     LaunchedEffect(homeIntentTick) {
@@ -996,9 +875,10 @@ fun NoriLauncherRoot(
 
     BackHandler(
         enabled = systemWidgetPickerOpen || hiddenAppsOpen || dockEditing ||
-            widgetsEditing || settingsOpen || wallpaperManagerOpen,
+            widgetsEditing || settingsOpen || wallpaperManagerOpen || marketplaceOpen,
     ) {
         when {
+            marketplaceOpen -> closeMarketplace()
             systemWidgetPickerOpen -> systemWidgetPickerOpen = false
             hiddenAppsOpen -> {
                 hiddenAppsOpen = false
@@ -1017,7 +897,7 @@ fun NoriLauncherRoot(
     PredictiveBackHandler(
         enabled = controller.phase != BeltPhase.CLOSED &&
             !settingsOpen && !wallpaperManagerOpen && !hiddenAppsOpen &&
-            !systemWidgetPickerOpen && !dockEditing && !widgetsEditing,
+            !systemWidgetPickerOpen && !dockEditing && !widgetsEditing && !marketplaceOpen,
     ) { events ->
         try {
             events.collect { event ->
@@ -1035,7 +915,7 @@ fun NoriLauncherRoot(
     PredictiveBackHandler(
         enabled = drawerController.phase != DrawerPhase.CLOSED &&
             !settingsOpen && !wallpaperManagerOpen && !hiddenAppsOpen &&
-            !systemWidgetPickerOpen && !dockEditing && !widgetsEditing,
+            !systemWidgetPickerOpen && !dockEditing && !widgetsEditing && !marketplaceOpen,
     ) { events ->
         try {
             events.collect { event ->
@@ -1119,7 +999,8 @@ fun NoriLauncherRoot(
         // One full-screen surface: long-press opens the belt, vertical drag
         // opens the drawer from anywhere on the home screen.
         if (controller.phase == BeltPhase.CLOSED &&
-            !dockEditing && !widgetsEditing && !settingsOpen && !wallpaperManagerOpen
+            !dockEditing && !widgetsEditing && !settingsOpen && !wallpaperManagerOpen &&
+            !marketplaceOpen
         ) {
             Box(
                 Modifier
@@ -2008,6 +1889,7 @@ fun NoriLauncherRoot(
                     exportRiceLauncher.launch("setup.nori")
                 },
                 onImportRice = { importRiceLauncher.launch(arrayOf("*/*")) },
+                onOpenMarketplace = { openMarketplace("settings") },
                 isDefaultLauncher = isDefaultLauncher,
                 onSetDefaultLauncher = {
                     openDefaultLauncherSettings(context)
@@ -2081,6 +1963,7 @@ fun NoriLauncherRoot(
                 activeId = activePreset.id,
                 hiddenIds = settings.hiddenWallpaperIds,
                 hazeState = hazeState,
+                accent = accent,
                 onBack = {
                     wallpaperManagerOpen = false
                     if (wallpaperReturnsToSettings) settingsOpen = true
@@ -2099,6 +1982,7 @@ fun NoriLauncherRoot(
                 },
                 onDelete = { id -> deleteWallpaper(id) },
                 onAddWallpaper = { pickWallpaperLauncher.launch("image/*") },
+                onOpenMarketplace = { openMarketplace("wallpapers") },
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -2108,6 +1992,27 @@ fun NoriLauncherRoot(
                 accent = accent,
                 onDismiss = { systemWidgetPickerOpen = false },
                 onProviderChosen = { beginExternalWidget(it) },
+            )
+        }
+
+        if (marketplaceOpen) {
+            ThemeMarketplaceScreen(
+                hazeState = hazeState,
+                accent = accent,
+                authTick = authTick,
+                onBack = { closeMarketplace() },
+                onUse = { theme -> applyMarketplaceTheme(theme) },
+                onDownload = { theme -> downloadMarketplaceTheme(theme) },
+                onExportCurrent = {
+                    RiceArchive.export(
+                        context,
+                        settingsStore.saved,
+                        dockStore.saved,
+                        includeWallpapers = true,
+                    )
+                },
+                onNotify = { message -> showToast(message) },
+                modifier = Modifier.fillMaxSize(),
             )
         }
 

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.NotificationsNone
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded._3dRotation
 import androidx.compose.material.icons.rounded.Tune
@@ -107,6 +108,7 @@ fun SettingsScreen(
     onOpenHiddenApps: () -> Unit,
     onExportRice: (Boolean) -> Unit,
     onImportRice: () -> Unit,
+    onOpenMarketplace: () -> Unit,
     isDefaultLauncher: Boolean = false,
     onSetDefaultLauncher: () -> Unit = {},
     onReplayWalkthrough: () -> Unit = {},
@@ -495,6 +497,13 @@ fun SettingsScreen(
 
             item {
                 SettingsSection(title = "Backup & Rice Config", alpha = dimAlpha) {
+                    SettingsActionRow(
+                        icon = Icons.Rounded.Storefront,
+                        title = "Marketplace",
+                        subtitle = "Browse and share community rice configs",
+                        onClick = onOpenMarketplace,
+                    )
+                    SettingsDivider()
                     SettingsToggleRow(
                         icon = Icons.Rounded.Collections,
                         title = "Include custom wallpapers",
