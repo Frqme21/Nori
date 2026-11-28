@@ -16,9 +16,17 @@ const val WIDGET_COLUMNS = 4
 const val WIDGET_ROWS = 4
 const val MAX_WIDGET_HEIGHT = 3
 
-enum class VisualizerStyle(val label: String) {
-    BOTTOM_BARS("Bottom bars"),
-    MIRROR_CENTER("Mirror center"),
+/** How the visualizer widget draws its live spectrum. */
+enum class VisualizerShape(val label: String) {
+    BARS("Bars"),
+    MIRROR("Mirror"),
+    WAVE("Wave"),
+}
+
+/** What sits behind the spectrum. */
+enum class VisualizerBackground(val label: String) {
+    GLOW("Glow"),
+    NONE("Transparent"),
 }
 
 enum class WidgetType(
@@ -32,6 +40,7 @@ enum class WidgetType(
     CLOCK("Clock", "Paper, Material 3 or glass", 2, 1, 2, 1),
     MEDIA("Media", "Now playing controls", 2, 2, 2, 2),
     SHORTCUTS("Shortcuts", "Four pinned apps", 2, 1, 2, 1),
+    VISUALIZER("Visualizer", "Live system audio", 2, 2, 2, 1),
 }
 
 enum class WidgetShape(val label: String) {
@@ -71,6 +80,8 @@ data class WidgetItem(
     val showShortcutLabels: Boolean = false,
     /** Explicit shortcut apps. Empty falls back to the dock apps. */
     val shortcutPackages: List<String> = emptyList(),
+    val visualizerShape: VisualizerShape = VisualizerShape.BARS,
+    val visualizerBackground: VisualizerBackground = VisualizerBackground.GLOW,
 )
 
 fun WidgetItem.clamped(): WidgetItem {
@@ -174,6 +185,16 @@ class WidgetSettingsStore(context: Context) {
                                 .take(4)
                         }
                         ?: emptyList(),
+                    visualizerShape = runCatching {
+                        VisualizerShape.valueOf(
+                            obj.optString("visualizerShape", VisualizerShape.BARS.name),
+                        )
+                    }.getOrDefault(VisualizerShape.BARS),
+                    visualizerBackground = runCatching {
+                        VisualizerBackground.valueOf(
+                            obj.optString("visualizerBackground", VisualizerBackground.GLOW.name),
+                        )
+                    }.getOrDefault(VisualizerBackground.GLOW),
                 ).clamped()
             }
         }.getOrDefault(DEFAULT_WIDGETS)
@@ -204,7 +225,9 @@ class WidgetSettingsStore(context: Context) {
                     .put("showMediaInfo", item.showMediaInfo)
                     .put("showMediaControls", item.showMediaControls)
                     .put("showShortcutLabels", item.showShortcutLabels)
-                    .put("shortcutPackages", JSONArray(item.shortcutPackages)),
+                    .put("shortcutPackages", JSONArray(item.shortcutPackages))
+                    .put("visualizerShape", item.visualizerShape.name)
+                    .put("visualizerBackground", item.visualizerBackground.name),
             )
         }
         prefs.edit().putString("items", array.toString()).apply()

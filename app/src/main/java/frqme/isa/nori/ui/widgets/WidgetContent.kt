@@ -57,6 +57,7 @@ import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import frqme.isa.nori.R
+import frqme.isa.nori.audio.VisualizerState
 import frqme.isa.nori.drawer.AppInfo
 import frqme.isa.nori.drawer.launchApp
 import frqme.isa.nori.settings.IconPackStyle
@@ -76,10 +77,19 @@ internal fun WidgetContent(
     iconRadius: Float,
     packPackage: String?,
     selected: Boolean,
+    accent: Color,
+    visualizer: VisualizerState,
 ) {
     when (item.type) {
         WidgetType.CLOCK -> ClockWidget(item, size, palette, hazeState, selected)
         WidgetType.MEDIA -> MediaWidget(item, hazeState, selected)
+        WidgetType.VISUALIZER -> VisualizerWidget(
+            item = item,
+            accent = accent,
+            state = visualizer,
+            hazeState = hazeState,
+            selected = selected,
+        )
         WidgetType.SHORTCUTS -> ShortcutsWidget(
             item = item,
             hazeState = hazeState,

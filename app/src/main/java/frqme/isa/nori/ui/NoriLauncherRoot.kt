@@ -85,6 +85,8 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
+import frqme.isa.nori.audio.hasAudioPermission
+import frqme.isa.nori.audio.rememberVisualizerState
 import frqme.isa.nori.belt.BeltPhase
 import frqme.isa.nori.belt.BeltRail
 import frqme.isa.nori.belt.SelectionRipple
@@ -118,6 +120,8 @@ import frqme.isa.nori.ui.widgets.WidgetLayer
 import frqme.isa.nori.ui.widgets.WidgetType
 import frqme.isa.nori.ui.widgets.WidgetShape
 import frqme.isa.nori.ui.widgets.ClockTheme
+import frqme.isa.nori.ui.widgets.VisualizerBackground
+import frqme.isa.nori.ui.widgets.VisualizerShape
 import frqme.isa.nori.ui.widgets.clamped
 import frqme.isa.nori.ui.widgets.nextFreePosition
 import frqme.isa.nori.ui.widgets.rememberWidgetSettingsStore
@@ -337,6 +341,8 @@ fun NoriLauncherRoot(
                                             showMediaControls = obj.optBoolean("showMediaControls", true),
                                             showShortcutLabels = obj.optBoolean("showShortcutLabels", false),
                                             shortcutPackages = obj.optJSONArray("shortcutPackages")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct().take(4) } ?: emptyList(),
+                                            visualizerShape = runCatching { VisualizerShape.valueOf(obj.optString("visualizerShape", VisualizerShape.BARS.name)) }.getOrDefault(VisualizerShape.BARS),
+                                            visualizerBackground = runCatching { VisualizerBackground.valueOf(obj.optString("visualizerBackground", VisualizerBackground.GLOW.name)) }.getOrDefault(VisualizerBackground.GLOW),
                                         ).clamped()
                                     }
                                     widgetStore.save(items)
@@ -458,6 +464,13 @@ fun NoriLauncherRoot(
         label = "widget-edit-progress",
     )
 
+    // One shared capture session feeds every visualizer widget; it only runs
+    // while one is on the grid and the launcher is in the foreground.
+    val visualizerState = rememberVisualizerState(
+        enabled = (if (widgetsEditing) widgetDraft else widgetStore.saved)
+            .any { it.type == WidgetType.VISUALIZER },
+    )
+
     fun openWidgets() {
         controller.close()
         settingsOpen = false
@@ -489,6 +502,9 @@ fun NoriLauncherRoot(
         )
         widgetDraft = widgetDraft + item
         selectedWidgetId = item.id
+        if (type == WidgetType.VISUALIZER && !hasAudioPermission(context)) {
+            visualizerState.enableAudio()
+        }
     }
 
     fun updateWidget(item: WidgetItem) {
@@ -876,6 +892,8 @@ fun NoriLauncherRoot(
                 dockPackages = activeDockSettings.packages,
                 hazeState = hazeState,
                 palette = palette,
+                accent = accent,
+                visualizer = visualizerState,
                 iconPack = settings.iconPack,
                 iconRadius = settings.iconCornerRadius,
                 packPackage = settings.iconPackPackage,
@@ -1175,6 +1193,7 @@ fun NoriLauncherRoot(
                     packPackage = settings.iconPackPackage,
                     hazeState = hazeState,
                     accent = accent,
+                    visualizer = visualizerState,
                     onSelect = { selectedWidgetId = it },
                     onAdd = { addWidget(it) },
                     onChange = { updateWidget(it) },

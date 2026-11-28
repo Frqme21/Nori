@@ -541,14 +541,14 @@ internal fun GlassSlider(
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(4.dp)
+                .height(3.dp)
                 .clip(CircleShape)
                 .background(Color.White.copy(alpha = 0.12f)),
         )
         Box(
             Modifier
                 .fillMaxWidth(fraction)
-                .height(4.dp)
+                .height(3.dp)
                 .clip(CircleShape)
                 .background(
                     Brush.horizontalGradient(

@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import dev.chrisbanes.haze.HazeState
 import frqme.isa.nori.R
+import frqme.isa.nori.audio.VisualizerState
 import frqme.isa.nori.drawer.AppInfo
 import frqme.isa.nori.settings.IconPackStyle
 import kotlin.math.roundToInt
@@ -59,6 +60,8 @@ fun WidgetLayer(
     dockPackages: List<String>,
     hazeState: HazeState,
     palette: List<Int>,
+    accent: Color,
+    visualizer: VisualizerState,
     iconPack: IconPackStyle,
     iconRadius: Float,
     packPackage: String?,
@@ -96,6 +99,8 @@ fun WidgetLayer(
                 cellHeight = cellHeight,
                 hazeState = hazeState,
                 palette = palette,
+                accent = accent,
+                visualizer = visualizer,
                 apps = apps,
                 dockPackages = dockPackages,
                 iconPack = iconPack,
@@ -120,6 +125,8 @@ private fun WidgetCell(
     cellHeight: Dp,
     hazeState: HazeState,
     palette: List<Int>,
+    accent: Color,
+    visualizer: VisualizerState,
     apps: List<AppInfo>,
     dockPackages: List<String>,
     iconPack: IconPackStyle,
@@ -191,6 +198,8 @@ private fun WidgetCell(
             iconRadius = iconRadius,
             packPackage = packPackage,
             selected = editing && selected,
+            accent = accent,
+            visualizer = visualizer,
         )
 
         if (editing && selected) {

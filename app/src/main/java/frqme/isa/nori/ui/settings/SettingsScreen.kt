@@ -1,6 +1,5 @@
 package frqme.isa.nori.ui.settings
 
-import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -28,6 +26,22 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Collections
+import androidx.compose.material.icons.rounded.FileDownload
+import androidx.compose.material.icons.rounded.FileUpload
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.NotificationsNone
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.ViewStream
+import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,11 +52,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,7 +68,6 @@ import frqme.isa.nori.belt.TiltDirection
 import frqme.isa.nori.iconpack.IconPackInfo
 import frqme.isa.nori.settings.IconPackStyle
 import frqme.isa.nori.settings.LauncherSettings
-import frqme.isa.nori.ui.home.GlassSlider
 import kotlin.math.roundToInt
 
 /** Minimal Settings surface using the same glass language as the dock/editor. */
@@ -99,7 +113,7 @@ fun SettingsScreen(
             hazeState = hazeState,
             shape = RectangleShape,
             tint = Color(0xFF070B14),
-            opacity = if (previewing) 0f else 0.46f,
+            opacity = if (previewing) 0f else 0.28f,
             blurRadius = if (previewing) 0.dp else 24.dp,
             accent = accent,
             // A hairline would ring the whole screen; the sheet is edge-to-edge.
@@ -185,7 +199,7 @@ fun SettingsScreen(
             item {
                 SettingsSection(title = "Appearance", alpha = dimAlpha) {
                     SettingsToggleRow(
-                        icon = R.drawable.ic_rail_flip,
+                        icon = Icons.Rounded.SwapHoriz,
                         title = "Belt side",
                         subtitle = if (settings.beltSide == TiltDirection.RIGHT) {
                             "Right · leaning left"
@@ -193,27 +207,30 @@ fun SettingsScreen(
                             "Left · leaning right"
                         },
                         checked = settings.beltSide == TiltDirection.LEFT,
+                        accent = accent,
                         onToggle = onBeltSideToggle,
                     )
                     SettingsDivider()
                     SettingsToggleRow(
-                        icon = R.drawable.ic_rail_settings,
+                        icon = Icons.Rounded.GridView,
                         title = "Home icons",
                         subtitle = if (settings.homeIconsEnabled) "Enabled" else "Disabled",
                         checked = settings.homeIconsEnabled,
+                        accent = accent,
                         onToggle = onHomeIconsToggle,
                     )
                     SettingsDivider()
                     SettingsToggleRow(
-                        icon = R.drawable.ic_rail_settings,
+                        icon = Icons.Rounded.NotificationsNone,
                         title = "Swipe down for notifications",
                         subtitle = if (settings.swipeDownNotifications) "Enabled" else "Disabled",
                         checked = settings.swipeDownNotifications,
+                        accent = accent,
                         onToggle = onSwipeDownNotificationsToggle,
                     )
                     SettingsDivider()
                     SettingsActionRow(
-                        icon = R.drawable.ic_rail_wallpaper,
+                        icon = Icons.Rounded.Wallpaper,
                         title = "Wallpaper manager",
                         subtitle = "Choose and manage selector wallpapers",
                         onClick = onOpenWallpaperManager,
@@ -277,7 +294,7 @@ fun SettingsScreen(
             }
 
             item {
-                SettingsSection(title = "Icon corners") {
+                SettingsSection(title = "Icons & Grid") {
                     Column(
                         Modifier.padding(start = 42.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                     ) {
@@ -291,24 +308,24 @@ fun SettingsScreen(
                                 text = "${settings.iconCornerRadius.roundToInt()} dp",
                                 color = Color.White.copy(alpha = 0.55f),
                                 fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
                             )
                         }
                         Spacer(Modifier.height(2.dp))
-                        GlassSlider(
+                        Slider(
                             value = settings.iconCornerRadius,
-                            range = 0f..24f,
-                            steps = 24,
-                            onValueChange = onIconCornerRadiusChange,
-                            onInteractionChange = { previewing = it },
+                            onValueChange = {
+                                previewing = true
+                                onIconCornerRadiusChange(it)
+                            },
+                            onValueChangeFinished = { previewing = false },
+                            valueRange = 0f..24f,
+                            steps = 23,
+                            colors = accentSliderColors(accent),
                         )
-                    }
-                }
-            }
-            item {
-                SettingsSection(title = "Home icons") {
-                    Column(
-                        Modifier.padding(start = 42.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                    ) {
+                        Spacer(Modifier.height(10.dp))
+                        SettingsDivider()
+                        Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                             Text(
                                 text = "Default icon size",
@@ -319,15 +336,20 @@ fun SettingsScreen(
                                 text = "${settings.homeIconSize.roundToInt()} dp",
                                 color = Color.White.copy(alpha = 0.55f),
                                 fontSize = 12.sp,
+                                fontFamily = FontFamily.Monospace,
                             )
                         }
                         Spacer(Modifier.height(2.dp))
-                        GlassSlider(
+                        Slider(
                             value = settings.homeIconSize,
-                            range = 28f..80f,
-                            steps = 52,
-                            onValueChange = onHomeIconSizeChange,
-                            onInteractionChange = { previewing = it },
+                            onValueChange = {
+                                previewing = true
+                                onHomeIconSizeChange(it)
+                            },
+                            onValueChangeFinished = { previewing = false },
+                            valueRange = 28f..80f,
+                            steps = 51,
+                            colors = accentSliderColors(accent),
                         )
                     }
                 }
@@ -336,22 +358,23 @@ fun SettingsScreen(
             item {
                 SettingsSection(title = "Backup & Rice Config", alpha = dimAlpha) {
                     SettingsToggleRow(
-                        icon = R.drawable.ic_rail_settings,
+                        icon = Icons.Rounded.Collections,
                         title = "Include custom wallpapers",
                         subtitle = if (includeWallpapers) "Included in export" else "Excluded from export",
                         checked = includeWallpapers,
+                        accent = accent,
                         onToggle = { includeWallpapers = !includeWallpapers },
                     )
                     SettingsDivider()
                     SettingsActionRow(
-                        icon = R.drawable.ic_rail_settings,
+                        icon = Icons.Rounded.FileUpload,
                         title = "Export Rice (.nori)",
                         subtitle = "Save your setup to a .nori file",
                         onClick = { onExportRice(includeWallpapers) },
                     )
                     SettingsDivider()
                     SettingsActionRow(
-                        icon = R.drawable.ic_rail_settings,
+                        icon = Icons.Rounded.FileDownload,
                         title = "Import Rice (.nori)",
                         subtitle = "Restore setup from a .nori file",
                         onClick = onImportRice,
@@ -362,15 +385,16 @@ fun SettingsScreen(
             item {
                 SettingsSection(title = "Dock", alpha = dimAlpha) {
                     SettingsToggleRow(
-                        icon = R.drawable.ic_rail_dock,
+                        icon = Icons.Rounded.ViewStream,
                         title = "Show dock",
                         subtitle = "Frosted app dock on the home screen",
                         checked = settings.dockVisible,
+                        accent = accent,
                         onToggle = onDockVisibleToggle,
                     )
                     SettingsDivider()
                     SettingsActionRow(
-                        icon = R.drawable.ic_rail_settings,
+                        icon = Icons.Rounded.Tune,
                         title = "Customize dock",
                         subtitle = "Apps, glass, blur and corner style",
                         onClick = onOpenDockEditor,
@@ -381,7 +405,7 @@ fun SettingsScreen(
             item {
                 SettingsSection(title = "About", alpha = dimAlpha) {
                     SettingsActionRow(
-                        icon = R.drawable.ic_rail_info,
+                        icon = Icons.Rounded.Info,
                         title = "Nori",
                         subtitle = "Launcher · version 1.0",
                         onClick = {},
@@ -412,14 +436,7 @@ private fun SettingsSection(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(24.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color(0xFF1B2233).copy(alpha = 0.46f),
-                            Color(0xFF0B101B).copy(alpha = 0.38f),
-                        ),
-                    ),
-                )
+                .background(Color.Black.copy(alpha = 0.14f))
                 .border(0.75.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(24.dp))
                 .padding(horizontal = 14.dp, vertical = 6.dp),
         ) {
@@ -430,10 +447,11 @@ private fun SettingsSection(
 
 @Composable
 private fun SettingsToggleRow(
-    @DrawableRes icon: Int,
+    icon: ImageVector,
     title: String,
     subtitle: String,
     checked: Boolean,
+    accent: Color,
     onToggle: () -> Unit,
 ) {
     Row(
@@ -449,13 +467,13 @@ private fun SettingsToggleRow(
             Text(text = subtitle, color = Color.White.copy(alpha = 0.46f), fontSize = 11.sp)
         }
         Spacer(Modifier.width(10.dp))
-        GlassToggle(checked = checked, onToggle = onToggle)
+        GlassToggle(checked = checked, accent = accent, onToggle = onToggle)
     }
 }
 
 @Composable
 private fun SettingsActionRow(
-    @DrawableRes icon: Int,
+    icon: ImageVector,
     title: String,
     subtitle: String,
     onClick: () -> Unit,
@@ -484,7 +502,7 @@ private fun SettingsActionRow(
 }
 
 @Composable
-private fun SettingsIcon(@DrawableRes icon: Int) {
+private fun SettingsIcon(icon: ImageVector) {
     Box(
         modifier = Modifier
             .size(34.dp)
@@ -493,49 +511,45 @@ private fun SettingsIcon(@DrawableRes icon: Int) {
             .border(0.5.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(12.dp)),
         contentAlignment = Alignment.Center,
     ) {
-        Image(
-            painter = painterResource(icon),
+        Icon(
+            imageVector = icon,
             contentDescription = null,
-            colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.86f)),
+            tint = Color.White.copy(alpha = 0.86f),
             modifier = Modifier.size(18.dp),
         )
     }
 }
 
+/** Material 3 switch, tinted with the wallpaper accent. */
 @Composable
 private fun GlassToggle(
     checked: Boolean,
+    accent: Color,
     onToggle: () -> Unit,
 ) {
-    val progress by animateFloatAsState(
-        targetValue = if (checked) 1f else 0f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "glass-toggle",
+    Switch(
+        checked = checked,
+        onCheckedChange = { onToggle() },
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = Color.White,
+            checkedTrackColor = accent,
+            checkedBorderColor = accent.copy(alpha = 0.75f),
+            uncheckedThumbColor = Color.White.copy(alpha = 0.85f),
+            uncheckedTrackColor = Color.White.copy(alpha = 0.10f),
+            uncheckedBorderColor = Color.White.copy(alpha = 0.20f),
+        ),
     )
-    Box(
-        modifier = Modifier
-            .width(50.dp)
-            .height(29.dp)
-            .clip(CircleShape)
-            .background(
-                if (checked) Color(0xFFA7F3D0).copy(alpha = 0.85f)
-                else Color.White.copy(alpha = 0.14f),
-            )
-            .border(0.75.dp, Color.White.copy(alpha = 0.2f), CircleShape)
-            .clickable(onClick = onToggle),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        // Travel is in dp; using raw pixels here left the "on" thumb stranded
-        // in the middle of the track on high-density screens.
-        Box(
-            Modifier
-                .offset(x = 3.dp + (progress * 21f).dp)
-                .size(23.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.92f)),
-        )
-    }
 }
+
+/** Material 3 slider colours keyed to the wallpaper accent. */
+@Composable
+private fun accentSliderColors(accent: Color) = SliderDefaults.colors(
+    thumbColor = accent,
+    activeTrackColor = accent,
+    inactiveTrackColor = Color.White.copy(alpha = 0.12f),
+    activeTickColor = Color.Transparent,
+    inactiveTickColor = Color.Transparent,
+)
 
 @Composable
 private fun GlassChip(

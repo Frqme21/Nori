@@ -40,6 +40,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
 import frqme.isa.nori.R
+import frqme.isa.nori.audio.VisualizerState
+import frqme.isa.nori.audio.VisualizerStatus
 import frqme.isa.nori.drawer.AppInfo
 import frqme.isa.nori.drawer.FuzzySearch
 import frqme.isa.nori.settings.IconPackStyle
@@ -86,6 +88,7 @@ fun WidgetEditorSheet(
     packPackage: String?,
     hazeState: HazeState,
     accent: Color = Color.White,
+    visualizer: VisualizerState? = null,
     onSelect: (String) -> Unit,
     onAdd: (WidgetType) -> Unit,
     onChange: (WidgetItem) -> Unit,
@@ -253,6 +256,71 @@ fun WidgetEditorSheet(
                                 }
                             }
 
+                            WidgetType.VISUALIZER -> {
+                                Spacer(Modifier.height(12.dp))
+                                Text(text = "Visualizer shape", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                                Spacer(Modifier.height(6.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    VisualizerShape.entries.forEach { shape ->
+                                        GlassChip(
+                                            label = shape.label,
+                                            active = selected.visualizerShape == shape,
+                                        ) { onChange(selected.copy(visualizerShape = shape)) }
+                                    }
+                                }
+                                Spacer(Modifier.height(12.dp))
+                                Text(text = "Background", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                                Spacer(Modifier.height(6.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    VisualizerBackground.entries.forEach { background ->
+                                        GlassChip(
+                                            label = background.label,
+                                            active = selected.visualizerBackground == background,
+                                        ) { onChange(selected.copy(visualizerBackground = background)) }
+                                    }
+                                }
+                                val hint = when {
+                                    visualizer == null -> null
+                                    visualizer.projectionActive -> "Capturing system audio"
+                                    visualizer.status == VisualizerStatus.NO_PERMISSION ->
+                                        "Audio access needed, tap the widget"
+                                    visualizer.projectionNeeded ->
+                                        "This device blocks Visualizer(0)"
+                                    visualizer.waveformFallback ->
+                                        "FFT unavailable · using waveform fallback"
+                                    else -> null
+                                }
+                                if (hint != null) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(
+                                        text = hint,
+                                        color = Color(0xFFFBBF24).copy(alpha = 0.85f),
+                                        fontSize = 9.sp,
+                                    )
+                                }
+                                if (visualizer != null &&
+                                    visualizer.projectionNeeded &&
+                                    !visualizer.projectionActive &&
+                                    visualizer.status != VisualizerStatus.NO_PERMISSION
+                                ) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Box(
+                                        Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(Color.White.copy(alpha = 0.12f))
+                                            .border(0.75.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(50))
+                                            .clickable { visualizer.enableSystemAudio() }
+                                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    ) {
+                                        Text(
+                                            text = "Enable system audio capture",
+                                            color = Color.White.copy(alpha = 0.9f),
+                                            fontSize = 11.sp,
+                                        )
+                                    }
+                                }
+                            }
+
                             WidgetType.CLOCK -> Unit
                         }
 
@@ -383,6 +451,7 @@ private fun CatalogCard(type: WidgetType, onClick: () -> Unit) {
         WidgetType.CLOCK -> R.drawable.ic_widget_clock
         WidgetType.MEDIA -> R.drawable.ic_widget_media
         WidgetType.SHORTCUTS -> R.drawable.ic_widget_shortcuts
+        WidgetType.VISUALIZER -> R.drawable.ic_widget_visualizer
     }
     Column(
         Modifier
