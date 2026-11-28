@@ -470,6 +470,16 @@ fun NoriLauncherRoot(
         enabled = (if (widgetsEditing) widgetDraft else widgetStore.saved)
             .any { it.type == WidgetType.VISUALIZER },
     )
+    // The editor sheet drops away mid-gesture so a widget can be dragged the
+    // full height of the grid without the panel covering the dock. It slides
+    // rather than unmounts, so the open tab and scroll position survive.
+    var widgetDragging by remember { mutableStateOf(false) }
+    val widgetSheetHidden by animateFloatAsState(
+        targetValue = if (widgetDragging) 1f else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "widget-sheet-hidden",
+    )
+
 
     fun openWidgets() {
         controller.close()
@@ -903,6 +913,7 @@ fun NoriLauncherRoot(
                 onRemove = { removeWidget(it) },
                 onChange = { updateWidget(it) },
                 onBounds = { widgetBounds.value = it },
+                onDragActive = { widgetDragging = it },
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
@@ -1201,11 +1212,16 @@ fun NoriLauncherRoot(
                     onCancel = { cancelWidgets() },
                     onSave = { saveWidgets() },
                     onEditShortcuts = { openShortcutEditor() },
-                    modifier = Modifier.clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
-                    ),
+                    modifier = Modifier
+                        .graphicsLayer {
+                            translationY = widgetSheetHidden * size.height
+                            alpha = 1f - widgetSheetHidden
+                        }
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {},
+                        ),
                 )
             }
         }

@@ -28,6 +28,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -47,6 +48,12 @@ import frqme.isa.nori.audio.VisualizerState
 import frqme.isa.nori.drawer.AppInfo
 import frqme.isa.nori.settings.IconPackStyle
 import kotlin.math.roundToInt
+
+/**
+ * Bottom room kept clear for the dock line: 72 dp of dock, its 16 dp lift and
+ * the navigation bar underneath. Everything above the dock belongs to the grid.
+ */
+private val DOCK_RESERVE = 136.dp
 
 /**
  * The live home grid. In edit mode each widget can be dragged between cells
@@ -71,22 +78,25 @@ fun WidgetLayer(
     onRemove: (String) -> Unit,
     onChange: (WidgetItem) -> Unit,
     onBounds: (List<Rect>) -> Unit,
+    /** True while a widget is being dragged or resized. */
+    onDragActive: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val bounds = remember { mutableStateMapOf<String, Rect>() }
+    var gridOrigin by remember { mutableStateOf(Offset.Zero) }
     val onBoundsState = rememberUpdatedState(onBounds)
     LaunchedEffect(Unit) {
         snapshotFlow { bounds.keys.toList().associateWith { key -> bounds[key] } }
             .collect { map -> onBoundsState.value(map.values.filterNotNull()) }
     }
 
-    // The grid footprint never changes between normal and edit mode: the
-    // editor sheet lives in the space already reserved at the bottom, so
-    // closing it cannot make the widgets grow.
+    // The grid only reserves the dock, never the editor sheet: the sheet is an
+    // overlay, so opening or closing it cannot move a widget.
     BoxWithConstraints(
         modifier
             .fillMaxSize()
-            .padding(bottom = 340.dp),
+            .padding(bottom = DOCK_RESERVE)
+            .onGloballyPositioned { gridOrigin = it.positionInRoot() },
     ) {
         val cellWidth: Dp = maxWidth / WIDGET_COLUMNS
         val cellHeight: Dp = maxHeight / WIDGET_ROWS
@@ -112,6 +122,8 @@ fun WidgetLayer(
                 onRemove = onRemove,
                 onChange = onChange,
                 onBounds = { rect -> bounds[item.id] = rect },
+                onDragActive = onDragActive,
+                gridOrigin = gridOrigin,
             )
         }
     }
@@ -138,6 +150,8 @@ private fun WidgetCell(
     onRemove: (String) -> Unit,
     onChange: (WidgetItem) -> Unit,
     onBounds: (Rect) -> Unit,
+    onDragActive: (Boolean) -> Unit,
+    gridOrigin: Offset,
 ) {
     val density = LocalDensity.current
     val gap = 6.dp
@@ -147,6 +161,14 @@ private fun WidgetCell(
     var heightCells by remember { mutableIntStateOf(item.height) }
     var moving by remember { mutableStateOf(false) }
     var resizing by remember { mutableStateOf(false) }
+    var cellOrigin by remember { mutableStateOf(Offset.Zero) }
+
+    // Read fresh each event so the dragging gesture survives the grid growing
+    // under it, and so positions stay pinned to the finger.
+    val cellPxWidth = rememberUpdatedState(with(density) { cellWidth.toPx() })
+    val cellPxHeight = rememberUpdatedState(with(density) { cellHeight.toPx() })
+    val gridOriginState = rememberUpdatedState(gridOrigin)
+    val othersState = rememberUpdatedState(others)
 
     LaunchedEffect(item.column, item.row, item.width, item.height) {
         col = item.column
@@ -176,6 +198,7 @@ private fun WidgetCell(
             .zIndex(if (moving || resizing || selected && editing) 2f else 1f)
             .onGloballyPositioned { coordinates ->
                 val position = coordinates.positionInRoot()
+                cellOrigin = position
                 val s = coordinates.size
                 onBounds(
                     Rect(
@@ -222,42 +245,48 @@ private fun WidgetCell(
             Box(
                 Modifier
                     .matchParentSize()
-                    .pointerInput(item.id, cellWidth, cellHeight, others) {
-                        val cellPxWidth = with(density) { cellWidth.toPx() }
-                        val cellPxHeight = with(density) { cellHeight.toPx() }
-                        var startCol = 0
-                        var startRow = 0
-                        var totalX = 0f
-                        var totalY = 0f
+                    // Keyed on the widget alone: the grid resizes mid-drag when
+                    // the editor sheet steps aside, and a key that included the
+                    // cell size would cancel the gesture.
+                    .pointerInput(item.id) {
+                        var grabX = 0f
+                        var grabY = 0f
                         detectDragGestures(
-                            onDragStart = {
-                                startCol = col
-                                startRow = row
-                                totalX = 0f
-                                totalY = 0f
+                            onDragStart = { offset ->
+                                grabX = offset.x
+                                grabY = offset.y
                                 moving = true
+                                // The editor sheet steps aside so the widget can
+                                // travel the whole grid, down to the dock.
+                                onDragActive(true)
                             },
-                            onDrag = { change, amount ->
+                            onDrag = { change, _ ->
                                 change.consume()
-                                if (!resizing) {
-                                    totalX += amount.x
-                                    totalY += amount.y
-                                    val nextCol = (
-                                        startCol + (totalX / cellPxWidth).roundToInt()
-                                        ).coerceIn(0, WIDGET_COLUMNS - widthCells)
-                                    val nextRow = (
-                                        startRow + (totalY / cellPxHeight).roundToInt()
-                                        ).coerceIn(0, WIDGET_ROWS - heightCells)
-                                    // Only cross into a cell that is actually free,
-                                    // so widgets never visually sit on top of each other.
-                                    if (fits(item.copy(column = nextCol, row = nextRow), others)) {
-                                        col = nextCol
-                                        row = nextRow
-                                    }
+                                if (resizing) return@detectDragGestures
+                                val cellW = cellPxWidth.value
+                                val cellH = cellPxHeight.value
+                                if (cellW <= 0f || cellH <= 0f) return@detectDragGestures
+                                // Absolute pointer position: the widget stays
+                                // under the finger even while cells grow.
+                                val pointerX = cellOrigin.x + change.position.x
+                                val pointerY = cellOrigin.y + change.position.y
+                                val origin = gridOriginState.value
+                                val left = pointerX - origin.x - grabX
+                                val top = pointerY - origin.y - grabY
+                                val nextCol = (left / cellW).roundToInt()
+                                    .coerceIn(0, WIDGET_COLUMNS - widthCells)
+                                val nextRow = (top / cellH).roundToInt()
+                                    .coerceIn(0, WIDGET_ROWS - heightCells)
+                                // Only cross into a cell that is actually free,
+                                // so widgets never sit on top of each other.
+                                if (fits(item.copy(column = nextCol, row = nextRow), othersState.value)) {
+                                    col = nextCol
+                                    row = nextRow
                                 }
                             },
                             onDragEnd = {
                                 moving = false
+                                onDragActive(false)
                                 val candidate = item.copy(column = col, row = row)
                                 if (fits(candidate, others)) {
                                     onChange(candidate)
@@ -268,6 +297,7 @@ private fun WidgetCell(
                             },
                             onDragCancel = {
                                 moving = false
+                                onDragActive(false)
                                 col = item.column
                                 row = item.row
                             },
@@ -319,6 +349,7 @@ private fun WidgetCell(
                                     totalX = 0f
                                     totalY = 0f
                                     resizing = true
+                                    onDragActive(true)
                                 },
                                 onDrag = { change, amount ->
                                     change.consume()
@@ -348,6 +379,7 @@ private fun WidgetCell(
                                 },
                                 onDragEnd = {
                                     resizing = false
+                                    onDragActive(false)
                                     val candidate = item.copy(
                                         width = widthCells,
                                         height = heightCells,
@@ -361,6 +393,7 @@ private fun WidgetCell(
                                 },
                                 onDragCancel = {
                                     resizing = false
+                                    onDragActive(false)
                                     widthCells = item.width
                                     heightCells = item.height
                                 },

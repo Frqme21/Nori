@@ -56,7 +56,9 @@ class PlaybackCaptureService : Service() {
         private const val EXTRA_RESULT_CODE = "resultCode"
         private const val EXTRA_RESULT_DATA = "resultData"
         private const val SAMPLE_RATE = 44_100
-        private const val FFT_SIZE = 1024
+
+        /** 2048 points at 44.1 kHz is ~21.5 Hz per bin, so low bass resolves. */
+        private const val FFT_SIZE = 2048
 
         /** Called with a granted MediaProjection consent result. */
         fun start(context: Context, resultCode: Int, data: Intent) {
@@ -161,27 +163,16 @@ class PlaybackCaptureService : Service() {
         val configuration = AudioPlaybackCaptureConfiguration.Builder(mediaProjection)
             .addMatchingUsage(AudioAttributes.USAGE_MEDIA)
             .build()
-        val format = AudioFormat.Builder()
-            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-            .setSampleRate(SAMPLE_RATE)
-            .setChannelMask(AudioFormat.CHANNEL_IN_MONO)
-            .build()
-        val minimum = AudioRecord.getMinBufferSize(
-            SAMPLE_RATE,
-            AudioFormat.CHANNEL_IN_MONO,
-            AudioFormat.ENCODING_PCM_16BIT,
-        )
-        val recorder = runCatching {
-            AudioRecord.Builder()
-                .setAudioFormat(format)
-                .setBufferSizeInBytes(maxOf(minimum, FFT_SIZE * 2 * 8))
-                .setAudioPlaybackCaptureConfig(configuration)
-                .build()
-        }.onFailure { Log.e(TAG, "AudioRecord refused playback capture", it) }
-            .getOrNull()
-        if (recorder == null || recorder.state != AudioRecord.STATE_INITIALIZED) {
-            Log.e(TAG, "AudioRecord not initialized (state=${recorder?.state})")
-            recorder?.release()
+        // Stereo first: two channels give the widget a real left/right split.
+        var stereo = true
+        var recorder = buildRecorder(configuration, AudioFormat.CHANNEL_IN_STEREO)
+        if (recorder == null) {
+            Log.w(TAG, "Stereo capture refused, falling back to mono")
+            stereo = false
+            recorder = buildRecorder(configuration, AudioFormat.CHANNEL_IN_MONO)
+        }
+        if (recorder == null) {
+            Log.e(TAG, "AudioRecord not initialized for playback capture")
             stopSelf()
             return
         }
@@ -195,29 +186,78 @@ class PlaybackCaptureService : Service() {
             return
         }
         ProjectionAudio.markRunning(true)
-        captureJob = scope.launch { readLoop(recorder) }
+        captureJob = scope.launch { readLoop(recorder, stereo) }
     }
 
-    private suspend fun readLoop(recorder: AudioRecord) {
-        val chunk = ShortArray(FFT_SIZE)
-        val samples = FloatArray(FFT_SIZE)
+    private fun buildRecorder(
+        configuration: AudioPlaybackCaptureConfiguration,
+        channelMask: Int,
+    ): AudioRecord? {
+        val format = AudioFormat.Builder()
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .setSampleRate(SAMPLE_RATE)
+            .setChannelMask(channelMask)
+            .build()
+        val minimum = AudioRecord.getMinBufferSize(
+            SAMPLE_RATE,
+            channelMask,
+            AudioFormat.ENCODING_PCM_16BIT,
+        )
+        val built = runCatching {
+            AudioRecord.Builder()
+                .setAudioFormat(format)
+                .setBufferSizeInBytes(maxOf(minimum, FFT_SIZE * 2 * 8))
+                .setAudioPlaybackCaptureConfig(configuration)
+                .build()
+        }.onFailure { Log.e(TAG, "AudioRecord refused playback capture (mask=$channelMask)", it) }
+            .getOrNull()
+        if (built == null || built.state != AudioRecord.STATE_INITIALIZED) {
+            built?.release()
+            return null
+        }
+        return built
+    }
+
+    private suspend fun readLoop(recorder: AudioRecord, stereo: Boolean) {
+        val channels = if (stereo) 2 else 1
+        val chunk = ShortArray(FFT_SIZE * channels)
+        val left = FloatArray(FFT_SIZE)
+        val right = FloatArray(FFT_SIZE)
         val bands = FloatArray(VISUALIZER_BANDS)
+        // Count shorts, never frames: read() may return an odd number, and
+        // dividing that by the channel count would shift every later sample by
+        // one slot, swapping left and right and spraying treble noise.
+        var totalShorts = 0
         while (scope.isActive) {
-            var filled = 0
-            while (filled < FFT_SIZE && scope.isActive) {
-                val read = recorder.read(chunk, filled, FFT_SIZE - filled)
-                if (read <= 0) break
-                filled += read
-            }
-            if (filled <= 0) {
+            val read = recorder.read(chunk, totalShorts, chunk.size - totalShorts)
+            if (read <= 0) {
                 delay(20L)
                 continue
             }
-            for (i in 0 until filled) samples[i] = chunk[i] / 32_768f
-            for (i in filled until FFT_SIZE) samples[i] = 0f
-            if (BandAnalyzer.fromPcm(samples, SAMPLE_RATE, bands)) {
-                ProjectionAudio.publish(bands)
+            totalShorts += read
+            if (totalShorts < chunk.size) continue
+            totalShorts = 0
+            for (i in 0 until FFT_SIZE) {
+                val base = i * channels
+                left[i] = chunk[base] / 32_768f
+                right[i] = if (stereo) chunk[base + 1] / 32_768f else left[i]
             }
+            // Treble on the outsides, bass meeting in the middle.
+            val leftOk = BandAnalyzer.fromPcmChannel(
+                left,
+                SAMPLE_RATE,
+                bands,
+                offset = 0,
+                reversed = true,
+            )
+            val rightOk = BandAnalyzer.fromPcmChannel(
+                right,
+                SAMPLE_RATE,
+                bands,
+                offset = HALF_BANDS,
+                reversed = false,
+            )
+            if (leftOk && rightOk) ProjectionAudio.publish(bands)
         }
     }
 

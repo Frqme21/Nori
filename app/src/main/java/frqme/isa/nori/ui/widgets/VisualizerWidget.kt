@@ -143,8 +143,9 @@ private fun DrawScope.drawBars(state: VisualizerState, accent: Color) {
     )
     for (i in bands.indices) {
         val value = bands[i]
-        if (value <= 0f) continue
-        val height = (value * usable).coerceAtLeast(2.dp.toPx())
+        // Straight linear mapping: no base height, no curve.
+        val height = value * usable
+        if (height <= 0f) continue
         val x = left + i * slot + (slot - barWidth) / 2f
         drawRoundRect(
             brush = brush,
@@ -181,8 +182,8 @@ private fun DrawScope.drawMirror(state: VisualizerState, accent: Color) {
     )
     for (i in bands.indices) {
         val value = bands[i]
-        if (value <= 0f) continue
-        val height = (value * halfHeight).coerceAtLeast(1.dp.toPx())
+        val height = value * halfHeight
+        if (height <= 0f) continue
         val x = left + i * slot + (slot - barWidth) / 2f
         drawRoundRect(
             brush = brush,

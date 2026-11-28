@@ -351,7 +351,13 @@ private class SessionCapture(private val context: Context) {
             power += sample * sample
         }
         if (power / size < WAVEFORM_SILENCE_POWER) return false
-        return BandAnalyzer.fromPcm(samples, rate, targets)
+        // The waveform is a mono mix, so mirror its bands into both halves.
+        val half = FloatArray(HALF_BANDS)
+        if (!BandAnalyzer.fromPcmChannel(samples, rate, half, offset = 0, reversed = false)) {
+            return false
+        }
+        BandAnalyzer.mirrorCenterOut(half, targets)
+        return true
     }
 }
 
@@ -540,9 +546,11 @@ fun rememberVisualizerState(enabled: Boolean): VisualizerState {
                 }
                 state.bands = current.copyOf()
                 state.peaks = peaks.copyOf()
+                // Stereo layout is treble at the edges, bass in the middle:
+                // the two centre bass bands of each channel.
                 var lowSum = 0f
-                for (i in 0 until 5) lowSum += current[i]
-                state.bass = lowSum / 5f
+                for (i in 18..21) lowSum += current[i]
+                state.bass = lowSum / 4f
             }
             state.waveformFallback = capture.waveformFallback
         }
