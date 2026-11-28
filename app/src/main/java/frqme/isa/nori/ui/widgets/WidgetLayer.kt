@@ -9,6 +9,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -80,6 +82,8 @@ fun WidgetLayer(
     onBounds: (List<Rect>) -> Unit,
     /** True while a widget is being dragged or resized. */
     onDragActive: (Boolean) -> Unit = {},
+    /** Opens Nori's own Spotlight with the keyboard already focused. */
+    onOpenSearch: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val bounds = remember { mutableStateMapOf<String, Rect>() }
@@ -123,6 +127,7 @@ fun WidgetLayer(
                 onChange = onChange,
                 onBounds = { rect -> bounds[item.id] = rect },
                 onDragActive = onDragActive,
+                onOpenSearch = onOpenSearch,
                 gridOrigin = gridOrigin,
             )
         }
@@ -151,6 +156,7 @@ private fun WidgetCell(
     onChange: (WidgetItem) -> Unit,
     onBounds: (Rect) -> Unit,
     onDragActive: (Boolean) -> Unit,
+    onOpenSearch: () -> Unit,
     gridOrigin: Offset,
 ) {
     val density = LocalDensity.current
@@ -223,18 +229,38 @@ private fun WidgetCell(
             selected = editing && selected,
             accent = accent,
             visualizer = visualizer,
+            onOpenSearch = onOpenSearch,
         )
 
         if (editing && selected) {
             // Paper clocks have no glass frame, so give every selected widget
-            // the same quiet outline while editing.
+            // the same quiet outline while editing. Search bars stay slim, so
+            // outline the actual bar rather than the whole tall grid cell.
+            val outlineShape = if (item.type == WidgetType.SEARCH) {
+                if (item.shape == WidgetShape.PILL) {
+                    RoundedCornerShape(50)
+                } else {
+                    RoundedCornerShape(iconRadius.dp)
+                }
+            } else {
+                RoundedCornerShape(18.dp)
+            }
             Box(
                 Modifier
-                    .matchParentSize()
+                    .then(
+                        if (item.type == WidgetType.SEARCH) {
+                            Modifier
+                                .align(Alignment.Center)
+                                .fillMaxWidth()
+                                .height(SEARCH_BAR_HEIGHT)
+                        } else {
+                            Modifier.matchParentSize()
+                        },
+                    )
                     .border(
                         1.25.dp,
                         Color.White.copy(alpha = 0.62f),
-                        RoundedCornerShape(18.dp),
+                        outlineShape,
                     ),
             )
         }
@@ -363,7 +389,7 @@ private fun WidgetCell(
                                     )
                                     val nextHeight = (
                                         startHeight + (totalY / cellPxHeight).roundToInt()
-                                        ).coerceIn(item.type.minHeight, MAX_WIDGET_HEIGHT)
+                                        ).coerceIn(item.type.minHeight, item.type.maxHeight)
                                     // Resize stops at the first occupied cell instead
                                     // of growing through a neighbour.
                                     val candidate = item.copy(

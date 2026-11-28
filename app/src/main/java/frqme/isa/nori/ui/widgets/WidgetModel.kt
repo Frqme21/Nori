@@ -29,6 +29,18 @@ enum class VisualizerBackground(val label: String) {
     NONE("Transparent"),
 }
 
+enum class WidgetShape(val label: String) {
+    SOFT("Soft"),
+    SQUARE("Square"),
+    PILL("Pill"),
+}
+
+/** Which search experience a Search widget opens. */
+enum class SearchMode(val label: String) {
+    APPS("App Search"),
+    GOOGLE("Google Search"),
+}
+
 enum class WidgetType(
     val title: String,
     val description: String,
@@ -36,17 +48,20 @@ enum class WidgetType(
     val defaultHeight: Int,
     val minWidth: Int,
     val minHeight: Int,
+    val maxHeight: Int = MAX_WIDGET_HEIGHT,
+    val defaultShape: WidgetShape = WidgetShape.SOFT,
 ) {
     CLOCK("Clock", "Paper, Material 3 or glass", 2, 1, 2, 1),
     MEDIA("Media", "Now playing controls", 2, 2, 2, 2),
     SHORTCUTS("Shortcuts", "Four pinned apps", 2, 1, 2, 1),
     VISUALIZER("Visualizer", "Live system audio", 2, 2, 2, 1),
-}
-
-enum class WidgetShape(val label: String) {
-    SOFT("Soft"),
-    SQUARE("Square"),
-    PILL("Pill"),
+    SEARCH(
+        "Search",
+        "App or Google search",
+        4, 1, 2, 1,
+        maxHeight = 1,
+        defaultShape = WidgetShape.PILL,
+    ),
 }
 
 enum class ClockTheme(val label: String) {
@@ -82,11 +97,15 @@ data class WidgetItem(
     val shortcutPackages: List<String> = emptyList(),
     val visualizerShape: VisualizerShape = VisualizerShape.BARS,
     val visualizerBackground: VisualizerBackground = VisualizerBackground.GLOW,
+    /** Search widget only: which search experience its tap opens. */
+    val searchMode: SearchMode = SearchMode.APPS,
+    /** Search widget only: draw a thin active-accent outline. */
+    val showAccentBorder: Boolean = true,
 )
 
 fun WidgetItem.clamped(): WidgetItem {
     val w = width.coerceIn(type.minWidth, WIDGET_COLUMNS)
-    val h = height.coerceIn(type.minHeight, MAX_WIDGET_HEIGHT)
+    val h = height.coerceIn(type.minHeight, type.maxHeight)
     return copy(
         width = w,
         height = h,
@@ -195,6 +214,10 @@ class WidgetSettingsStore(context: Context) {
                             obj.optString("visualizerBackground", VisualizerBackground.GLOW.name),
                         )
                     }.getOrDefault(VisualizerBackground.GLOW),
+                    searchMode = runCatching {
+                        SearchMode.valueOf(obj.optString("searchMode", SearchMode.APPS.name))
+                    }.getOrDefault(SearchMode.APPS),
+                    showAccentBorder = obj.optBoolean("showAccentBorder", true),
                 ).clamped()
             }
         }.getOrDefault(DEFAULT_WIDGETS)
@@ -227,7 +250,9 @@ class WidgetSettingsStore(context: Context) {
                     .put("showShortcutLabels", item.showShortcutLabels)
                     .put("shortcutPackages", JSONArray(item.shortcutPackages))
                     .put("visualizerShape", item.visualizerShape.name)
-                    .put("visualizerBackground", item.visualizerBackground.name),
+                    .put("visualizerBackground", item.visualizerBackground.name)
+                    .put("searchMode", item.searchMode.name)
+                    .put("showAccentBorder", item.showAccentBorder),
             )
         }
         prefs.edit().putString("items", array.toString()).apply()

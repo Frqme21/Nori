@@ -240,7 +240,12 @@ fun WidgetEditorSheet(
                         Text(text = "Shape", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
                         Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            WidgetShape.entries.forEach { shape ->
+                            val shapes = if (selected.type == WidgetType.SEARCH) {
+                                listOf(WidgetShape.SOFT, WidgetShape.PILL)
+                            } else {
+                                WidgetShape.entries
+                            }
+                            shapes.forEach { shape ->
                                 GlassChip(
                                     label = shape.label,
                                     active = selected.shape == shape,
@@ -354,6 +359,24 @@ fun WidgetEditorSheet(
                                 }
                             }
 
+                            WidgetType.SEARCH -> {
+                                Spacer(Modifier.height(12.dp))
+                                Text(text = "Search mode", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                                Spacer(Modifier.height(6.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    SearchMode.entries.forEach { mode ->
+                                        GlassChip(
+                                            label = mode.label,
+                                            active = selected.searchMode == mode,
+                                        ) { onChange(selected.copy(searchMode = mode)) }
+                                    }
+                                }
+                                Spacer(Modifier.height(10.dp))
+                                ToggleRow("Show accent border", selected.showAccentBorder) {
+                                    onChange(selected.copy(showAccentBorder = it))
+                                }
+                            }
+
                             WidgetType.CLOCK -> Unit
                         }
 
@@ -431,7 +454,9 @@ fun WidgetEditorSheet(
                             }
                         }
 
-                        if (selected.shape != WidgetShape.PILL) {
+                        if (selected.shape != WidgetShape.PILL &&
+                            selected.type != WidgetType.SEARCH
+                        ) {
                             Spacer(Modifier.height(10.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(
@@ -485,6 +510,7 @@ private fun CatalogCard(type: WidgetType, onClick: () -> Unit) {
         WidgetType.MEDIA -> R.drawable.ic_widget_media
         WidgetType.SHORTCUTS -> R.drawable.ic_widget_shortcuts
         WidgetType.VISUALIZER -> R.drawable.ic_widget_visualizer
+        WidgetType.SEARCH -> R.drawable.ic_widget_search
     }
     Column(
         Modifier

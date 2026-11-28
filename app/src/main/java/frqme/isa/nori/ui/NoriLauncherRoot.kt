@@ -132,6 +132,7 @@ import frqme.isa.nori.ui.widgets.WidgetShape
 import frqme.isa.nori.ui.widgets.ClockTheme
 import frqme.isa.nori.ui.widgets.VisualizerBackground
 import frqme.isa.nori.ui.widgets.VisualizerShape
+import frqme.isa.nori.ui.widgets.SearchMode
 import frqme.isa.nori.ui.widgets.clamped
 import frqme.isa.nori.ui.widgets.nextFreePosition
 import frqme.isa.nori.ui.widgets.rememberWidgetSettingsStore
@@ -181,6 +182,12 @@ fun NoriLauncherRoot(
     }
     val controller = rememberBeltController()
     val drawerController = rememberDrawerController()
+    // Search-widget taps must force focus even when the drawer preference has
+    // auto-open-keyboard turned off.
+    var forceDrawerFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(drawerController.phase) {
+        if (drawerController.phase == DrawerPhase.CLOSED) forceDrawerFocus = false
+    }
     val dockStore = rememberDockSettingsStore()
     val hazeState = rememberHazeState()
 
@@ -359,6 +366,8 @@ fun NoriLauncherRoot(
                                             shortcutPackages = obj.optJSONArray("shortcutPackages")?.let { a -> (0 until a.length()).map { a.optString(it) }.filter { it.isNotBlank() }.distinct().take(4) } ?: emptyList(),
                                             visualizerShape = runCatching { VisualizerShape.valueOf(obj.optString("visualizerShape", VisualizerShape.BARS.name)) }.getOrDefault(VisualizerShape.BARS),
                                             visualizerBackground = runCatching { VisualizerBackground.valueOf(obj.optString("visualizerBackground", VisualizerBackground.GLOW.name)) }.getOrDefault(VisualizerBackground.GLOW),
+                                            searchMode = runCatching { SearchMode.valueOf(obj.optString("searchMode", SearchMode.APPS.name)) }.getOrDefault(SearchMode.APPS),
+                                            showAccentBorder = obj.optBoolean("showAccentBorder", true),
                                         ).clamped()
                                     }
                                     widgetStore.save(items)
@@ -533,6 +542,7 @@ fun NoriLauncherRoot(
             row = position.second,
             width = type.defaultWidth,
             height = type.defaultHeight,
+            shape = type.defaultShape,
         )
         widgetDraft = widgetDraft + item
         selectedWidgetId = item.id
@@ -972,6 +982,10 @@ fun NoriLauncherRoot(
                 onChange = { updateWidget(it) },
                 onBounds = { widgetBounds.value = it },
                 onDragActive = { widgetDragging = it },
+                onOpenSearch = {
+                    forceDrawerFocus = true
+                    drawerController.open()
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
@@ -1200,7 +1214,7 @@ fun NoriLauncherRoot(
                 controller = drawerController,
                 onDismiss = { drawerController.close() },
                 style = settings.drawerStyle,
-                autoOpenKeyboard = settings.autoOpenKeyboard,
+                autoOpenKeyboard = settings.autoOpenKeyboard || forceDrawerFocus,
                 onAddToHome = { pkg ->
                     val current = homeIconStore.saved
                     if (current.any { it.packageName == pkg && !it.isFolder }) return@AppDrawer

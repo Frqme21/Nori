@@ -79,6 +79,7 @@ internal fun WidgetContent(
     selected: Boolean,
     accent: Color,
     visualizer: VisualizerState,
+    onOpenSearch: () -> Unit,
 ) {
     when (item.type) {
         WidgetType.CLOCK -> ClockWidget(item, size, palette, hazeState, selected)
@@ -99,6 +100,14 @@ internal fun WidgetContent(
             iconRadius = iconRadius,
             packPackage = packPackage,
             selected = selected,
+        )
+        WidgetType.SEARCH -> SearchWidget(
+            item = item,
+            hazeState = hazeState,
+            accent = accent,
+            iconRadius = iconRadius,
+            selected = selected,
+            onOpenAppSearch = onOpenSearch,
         )
     }
 }
