@@ -31,6 +31,7 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import android.view.HapticFeedbackConstants
 import android.view.ViewConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -151,6 +152,7 @@ import frqme.isa.nori.ui.home.DockEditOverlay
 import frqme.isa.nori.ui.home.DockSettings
 import frqme.isa.nori.ui.home.HomeDock
 import frqme.isa.nori.ui.home.rememberDockSettingsStore
+import frqme.isa.nori.ui.notes.QuickNotePanel
 import frqme.isa.nori.ui.press.pressScale
 import frqme.isa.nori.ui.settings.HiddenAppsScreen
 import frqme.isa.nori.ui.settings.SettingsScreen
@@ -293,6 +295,13 @@ fun NoriLauncherRoot(
     }
     val dockStore = rememberDockSettingsStore()
     val hazeState = rememberHazeState()
+    // Quick notes stay closed until the user opts in. The side is remembered so
+    // the panel slides back out of the edge that opened it.
+    var quickNoteOpen by remember { mutableStateOf(false) }
+    var quickNoteFromLeft by remember { mutableStateOf(true) }
+    LaunchedEffect(settings.quickNoteEnabled) {
+        if (!settings.quickNoteEnabled) quickNoteOpen = false
+    }
 
     val pickWallpaperLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         uri?.let {
@@ -445,6 +454,7 @@ fun NoriLauncherRoot(
 
     fun beginDockEdit() {
         if (dockEditing) return
+        quickNoteOpen = false
         dockOriginalWallpaper = activeIndex
         dockDraft = dockStore.saved.copy(wallpaperIndex = activeIndex)
         dockEditing = true
@@ -474,12 +484,14 @@ fun NoriLauncherRoot(
 
     fun openSettings() {
         controller.close()
+        quickNoteOpen = false
         settingsOpen = true
         wallpaperManagerOpen = false
     }
 
     fun openWallpaperManager(fromSettings: Boolean) {
         controller.close()
+        quickNoteOpen = false
         settingsOpen = false
         wallpaperManagerOpen = true
         wallpaperReturnsToSettings = fromSettings
@@ -487,6 +499,7 @@ fun NoriLauncherRoot(
 
     fun openMarketplace(returnTo: String) {
         controller.close()
+        quickNoteOpen = false
         settingsOpen = false
         wallpaperManagerOpen = false
         marketplaceReturnsTo = returnTo
@@ -503,6 +516,7 @@ fun NoriLauncherRoot(
 
     fun openHiddenApps() {
         controller.close()
+        quickNoteOpen = false
         settingsOpen = false
         hiddenAppsOpen = true
         hiddenAppsReturnsToSettings = true
@@ -541,6 +555,7 @@ fun NoriLauncherRoot(
 
     fun openWidgets() {
         controller.close()
+        quickNoteOpen = false
         settingsOpen = false
         wallpaperManagerOpen = false
         widgetDraft = widgetStore.saved
@@ -756,6 +771,7 @@ fun NoriLauncherRoot(
         wallpaperReturnsToSettings = false
         marketplaceOpen = false
         marketplaceReturnsTo = "home"
+        quickNoteOpen = false
         forceDrawerFocus = false
         drawerController.close()
         controller.close()
@@ -797,6 +813,7 @@ fun NoriLauncherRoot(
 
     fun startDepthGeneration(preset: WallpaperPreset) {
         if (depthStage != DepthStage.IDLE) return
+        quickNoteOpen = false
         if (!settings.depthWallpapersEnabled) {
             showToast("Enable depth wallpapers in Settings first")
             return
@@ -1010,10 +1027,11 @@ fun NoriLauncherRoot(
     val dockBounds = remember { mutableStateOf<Rect?>(null) }
 
     BackHandler(
-        enabled = systemWidgetPickerOpen || hiddenAppsOpen || dockEditing ||
+        enabled = quickNoteOpen || systemWidgetPickerOpen || hiddenAppsOpen || dockEditing ||
             widgetsEditing || settingsOpen || wallpaperManagerOpen || marketplaceOpen,
     ) {
         when {
+            quickNoteOpen -> quickNoteOpen = false
             marketplaceOpen -> closeMarketplace()
             systemWidgetPickerOpen -> systemWidgetPickerOpen = false
             hiddenAppsOpen -> {
@@ -1033,7 +1051,8 @@ fun NoriLauncherRoot(
     PredictiveBackHandler(
         enabled = controller.phase != BeltPhase.CLOSED &&
             !settingsOpen && !wallpaperManagerOpen && !hiddenAppsOpen &&
-            !systemWidgetPickerOpen && !dockEditing && !widgetsEditing && !marketplaceOpen,
+            !systemWidgetPickerOpen && !dockEditing && !widgetsEditing && !marketplaceOpen &&
+            !quickNoteOpen,
     ) { events ->
         try {
             events.collect { event ->
@@ -1051,7 +1070,8 @@ fun NoriLauncherRoot(
     PredictiveBackHandler(
         enabled = drawerController.phase != DrawerPhase.CLOSED &&
             !settingsOpen && !wallpaperManagerOpen && !hiddenAppsOpen &&
-            !systemWidgetPickerOpen && !dockEditing && !widgetsEditing && !marketplaceOpen,
+            !systemWidgetPickerOpen && !dockEditing && !widgetsEditing && !marketplaceOpen &&
+            !quickNoteOpen,
     ) { events ->
         try {
             events.collect { event ->
@@ -1066,6 +1086,7 @@ fun NoriLauncherRoot(
         }
     }
 
+    val screenWidthPx = context.resources.displayMetrics.widthPixels.toFloat()
     val screenHeightPx = context.resources.displayMetrics.heightPixels.toFloat()
 
     LaunchedEffect(settings.dockVisible) {
@@ -1157,22 +1178,26 @@ fun NoriLauncherRoot(
         // opens the drawer from anywhere on the home screen.
         if (controller.phase == BeltPhase.CLOSED && depthStage == DepthStage.IDLE &&
             !dockEditing && !widgetsEditing && !settingsOpen && !wallpaperManagerOpen &&
-            !marketplaceOpen
+            !marketplaceOpen && !hiddenAppsOpen && !systemWidgetPickerOpen && !quickNoteOpen
         ) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .pointerInput(Unit) {
+                    .pointerInput(settings.quickNoteEnabled) {
                         val touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
                         // Shorter travel than 0.6 screens: a normal half-screen
                         // pull now clearly commits while still tracking 1:1.
                         val dragSpanPx = screenHeightPx * 0.42f
-                        // Android owns the bottom system-gesture strip. Nori
-                        // must not react there or the recent-apps swipe also
-                        // opens the drawer.
-                        val gestureBottomInsetPx = ViewCompat.getRootWindowInsets(view)
-                            ?.getInsets(WindowInsetsCompat.Type.systemGestures())?.bottom ?: 0
+                        // Android owns the system-gesture strips. Nori must
+                        // not fight the bottom recent-apps swipe or the side
+                        // back/recents edges; quick notes start just inside.
+                        val gestureInsets = ViewCompat.getRootWindowInsets(view)
+                            ?.getInsets(WindowInsetsCompat.Type.systemGestures())
+                        val gestureBottomInsetPx = gestureInsets?.bottom ?: 0
+                        val gestureLeftInsetPx = gestureInsets?.left ?: 0
+                        val gestureRightInsetPx = gestureInsets?.right ?: 0
                         val gestureFloorY = screenHeightPx - gestureBottomInsetPx
+                        val quickNoteEdgeWidthPx = with(density) { 56.dp.toPx() }
                         coroutineScope {
                             awaitPointerEventScope {
                                 // Stay alive for every gesture. Returning from this
@@ -1192,10 +1217,14 @@ fun NoriLauncherRoot(
                                     // from also opening the drawer.
                                     val x = down.position.x.toInt()
                                     val y = down.position.y.toInt()
-                                    // System gesture navigation owns the bar at
-                                    // the bottom. Swiping it up is Android's
-                                    // recent-apps gesture, not Nori's drawer.
-                                    if (y >= gestureFloorY) continue
+                                    // System gesture navigation owns the side
+                                    // back/recents edges and the bottom bar.
+                                    if (x < gestureLeftInsetPx ||
+                                        x > screenWidthPx - gestureRightInsetPx ||
+                                        y >= gestureFloorY
+                                    ) {
+                                        continue
+                                    }
                                     // Widgets own their taps and edit gestures;
                                     // home long-press/drawer must not fire on top.
                                     if (dockBounds.value?.contains(x, y) == true ||
@@ -1203,6 +1232,16 @@ fun NoriLauncherRoot(
                                         homeIconBounds.value.any { it.contains(x, y) }
                                     ) {
                                         continue
+                                    }
+                                    // True means the left edge, false the right.
+                                    // A swipe must travel inward to claim the
+                                    // gesture; outward moves stay with Android.
+                                    val quickNoteEdge: Boolean? = if (!settings.quickNoteEnabled) {
+                                        null
+                                    } else when {
+                                        x <= gestureLeftInsetPx + quickNoteEdgeWidthPx -> true
+                                        x >= screenWidthPx - gestureRightInsetPx - quickNoteEdgeWidthPx -> false
+                                        else -> null
                                     }
 
                                     var moved = false
@@ -1214,6 +1253,7 @@ fun NoriLauncherRoot(
                                     var lastY = down.position.y
                                     var lastTime = down.uptimeMillis
                                     var velocity = 0f
+                                    var quickNoteSwiped = false
 
                                     val longPressJob = launch {
                                         delay(ViewConfiguration.getLongPressTimeout().toLong())
@@ -1239,9 +1279,40 @@ fun NoriLauncherRoot(
                                         val change = event.changes.firstOrNull { it.id == down.id }
                                             ?: break
                                         val y = change.position.y
+                                        val currentX = change.position.x
                                         val dy = y - lastY
                                         val totalDy = y - down.position.y
                                         val totalDx = abs(x - down.position.x)
+                                        val totalDxSigned = currentX - down.position.x
+
+                                        // Edge swipe claims only a clear inward
+                                        // horizontal move. Everything else stays
+                                        // with the existing drawer/belt gestures.
+                                        val horizontalIntent =
+                                            abs(totalDxSigned) > touchSlop * 1.35f &&
+                                                abs(totalDxSigned) > abs(totalDy) * 1.2f
+                                        if (!moved && !longPressFired &&
+                                            drawerController.phase == DrawerPhase.CLOSED &&
+                                            quickNoteEdge != null && horizontalIntent
+                                        ) {
+                                            longPressJob.cancel()
+                                            val inward = if (quickNoteEdge == true) {
+                                                totalDxSigned > 0f
+                                            } else {
+                                                totalDxSigned < 0f
+                                            }
+                                            if (inward) {
+                                                moved = true
+                                                quickNoteSwiped = true
+                                                change.consume()
+                                                view.performHapticFeedback(
+                                                    HapticFeedbackConstants.SEGMENT_FREQUENT_TICK,
+                                                )
+                                                quickNoteFromLeft = quickNoteEdge == true
+                                                quickNoteOpen = true
+                                                break
+                                            }
+                                        }
 
                                         if (!moved && abs(totalDy) > touchSlop && abs(totalDy) > totalDx) {
                                             moved = true
@@ -1292,7 +1363,7 @@ fun NoriLauncherRoot(
                                     }
 
                                     longPressJob.cancel()
-                                    if (notificationExpanded) continue
+                                    if (quickNoteSwiped || notificationExpanded) continue
                                     if (!moved && !longPressFired && !dragging &&
                                         down.position.y >= screenHeightPx * 0.78f
                                     ) {
@@ -2061,6 +2132,13 @@ fun NoriLauncherRoot(
                         ),
                     )
                 },
+                onQuickNoteToggle = {
+                    settingsStore.save(
+                        settingsStore.saved.copy(
+                            quickNoteEnabled = !settings.quickNoteEnabled,
+                        ),
+                    )
+                },
                 iconPacks = iconPacks,
                 onIconPackChange = { pack ->
                     settingsStore.save(
@@ -2198,6 +2276,28 @@ fun NoriLauncherRoot(
                     activePreset.source is WallpaperSource.ImageUri,
                 onMakeDepth = { startDepthGeneration(activePreset) },
                 modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = quickNoteOpen && settings.quickNoteEnabled,
+            enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
+                slideInHorizontally(
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    initialOffsetX = { width -> if (quickNoteFromLeft) -width / 10 else width / 10 },
+                ),
+            exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
+                slideOutHorizontally(
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    targetOffsetX = { width -> if (quickNoteFromLeft) -width / 10 else width / 10 },
+                ),
+            label = "quick-note-panel",
+        ) {
+            QuickNotePanel(
+                sideFromLeft = quickNoteFromLeft,
+                hazeState = hazeState,
+                accent = accent,
+                onDismiss = { quickNoteOpen = false },
             )
         }
 

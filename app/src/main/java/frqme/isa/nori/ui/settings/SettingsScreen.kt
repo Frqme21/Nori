@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
@@ -99,6 +100,7 @@ fun SettingsScreen(
     onParallaxToggle: () -> Unit,
     onParallaxIntensityChange: (Float) -> Unit,
     onDepthWallpapersToggle: () -> Unit,
+    onQuickNoteToggle: () -> Unit,
     iconPacks: List<IconPackInfo>,
     onIconPackChange: (IconPackStyle) -> Unit,
     onIconPackPackageChange: (String?) -> Unit,
@@ -369,6 +371,19 @@ fun SettingsScreen(
                         checked = settings.depthWallpapersEnabled,
                         accent = accent,
                         onToggle = onDepthWallpapersToggle,
+                    )
+                    SettingsDivider()
+                    SettingsToggleRow(
+                        icon = Icons.Rounded.Edit,
+                        title = "Quick side notes",
+                        subtitle = if (settings.quickNoteEnabled) {
+                            "Swipe inward from either edge"
+                        } else {
+                            "Off · only this setting enables it"
+                        },
+                        checked = settings.quickNoteEnabled,
+                        accent = accent,
+                        onToggle = onQuickNoteToggle,
                     )
                     SettingsDivider()
                     SettingsActionRow(
