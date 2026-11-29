@@ -377,7 +377,7 @@ fun SettingsScreen(
                         icon = Icons.Rounded.Edit,
                         title = "Quick side notes",
                         subtitle = if (settings.quickNoteEnabled) {
-                            "Swipe inward from either edge"
+                            "Swipe inward, tap the edge island"
                         } else {
                             "Off · only this setting enables it"
                         },

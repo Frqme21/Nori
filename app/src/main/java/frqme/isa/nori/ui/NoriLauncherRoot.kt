@@ -152,7 +152,7 @@ import frqme.isa.nori.ui.home.DockEditOverlay
 import frqme.isa.nori.ui.home.DockSettings
 import frqme.isa.nori.ui.home.HomeDock
 import frqme.isa.nori.ui.home.rememberDockSettingsStore
-import frqme.isa.nori.ui.notes.QuickNotePanel
+import frqme.isa.nori.ui.notes.QuickNoteOverlay
 import frqme.isa.nori.ui.press.pressScale
 import frqme.isa.nori.ui.settings.HiddenAppsScreen
 import frqme.isa.nori.ui.settings.SettingsScreen
@@ -295,12 +295,19 @@ fun NoriLauncherRoot(
     }
     val dockStore = rememberDockSettingsStore()
     val hazeState = rememberHazeState()
-    // Quick notes stay closed until the user opts in. The side is remembered so
-    // the panel slides back out of the edge that opened it.
-    var quickNoteOpen by remember { mutableStateOf(false) }
+    // Quick notes stay hidden until the user opts in. A swipe reveals a slim
+    // edge island; tapping it expands the same surface into the note editor.
+    var quickNoteVisible by remember { mutableStateOf(false) }
+    var quickNoteExpanded by remember { mutableStateOf(false) }
     var quickNoteFromLeft by remember { mutableStateOf(true) }
+
+    fun dismissQuickNote() {
+        quickNoteVisible = false
+        quickNoteExpanded = false
+    }
+
     LaunchedEffect(settings.quickNoteEnabled) {
-        if (!settings.quickNoteEnabled) quickNoteOpen = false
+        if (!settings.quickNoteEnabled) dismissQuickNote()
     }
 
     val pickWallpaperLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
@@ -454,7 +461,7 @@ fun NoriLauncherRoot(
 
     fun beginDockEdit() {
         if (dockEditing) return
-        quickNoteOpen = false
+        dismissQuickNote()
         dockOriginalWallpaper = activeIndex
         dockDraft = dockStore.saved.copy(wallpaperIndex = activeIndex)
         dockEditing = true
@@ -484,14 +491,14 @@ fun NoriLauncherRoot(
 
     fun openSettings() {
         controller.close()
-        quickNoteOpen = false
+        dismissQuickNote()
         settingsOpen = true
         wallpaperManagerOpen = false
     }
 
     fun openWallpaperManager(fromSettings: Boolean) {
         controller.close()
-        quickNoteOpen = false
+        dismissQuickNote()
         settingsOpen = false
         wallpaperManagerOpen = true
         wallpaperReturnsToSettings = fromSettings
@@ -499,7 +506,7 @@ fun NoriLauncherRoot(
 
     fun openMarketplace(returnTo: String) {
         controller.close()
-        quickNoteOpen = false
+        dismissQuickNote()
         settingsOpen = false
         wallpaperManagerOpen = false
         marketplaceReturnsTo = returnTo
@@ -516,7 +523,7 @@ fun NoriLauncherRoot(
 
     fun openHiddenApps() {
         controller.close()
-        quickNoteOpen = false
+        dismissQuickNote()
         settingsOpen = false
         hiddenAppsOpen = true
         hiddenAppsReturnsToSettings = true
@@ -555,7 +562,7 @@ fun NoriLauncherRoot(
 
     fun openWidgets() {
         controller.close()
-        quickNoteOpen = false
+        dismissQuickNote()
         settingsOpen = false
         wallpaperManagerOpen = false
         widgetDraft = widgetStore.saved
@@ -771,7 +778,7 @@ fun NoriLauncherRoot(
         wallpaperReturnsToSettings = false
         marketplaceOpen = false
         marketplaceReturnsTo = "home"
-        quickNoteOpen = false
+        dismissQuickNote()
         forceDrawerFocus = false
         drawerController.close()
         controller.close()
@@ -813,7 +820,7 @@ fun NoriLauncherRoot(
 
     fun startDepthGeneration(preset: WallpaperPreset) {
         if (depthStage != DepthStage.IDLE) return
-        quickNoteOpen = false
+        dismissQuickNote()
         if (!settings.depthWallpapersEnabled) {
             showToast("Enable depth wallpapers in Settings first")
             return
@@ -1027,11 +1034,12 @@ fun NoriLauncherRoot(
     val dockBounds = remember { mutableStateOf<Rect?>(null) }
 
     BackHandler(
-        enabled = quickNoteOpen || systemWidgetPickerOpen || hiddenAppsOpen || dockEditing ||
+        enabled = quickNoteVisible || systemWidgetPickerOpen || hiddenAppsOpen || dockEditing ||
             widgetsEditing || settingsOpen || wallpaperManagerOpen || marketplaceOpen,
     ) {
         when {
-            quickNoteOpen -> quickNoteOpen = false
+            quickNoteExpanded -> quickNoteExpanded = false
+            quickNoteVisible -> dismissQuickNote()
             marketplaceOpen -> closeMarketplace()
             systemWidgetPickerOpen -> systemWidgetPickerOpen = false
             hiddenAppsOpen -> {
@@ -1052,7 +1060,7 @@ fun NoriLauncherRoot(
         enabled = controller.phase != BeltPhase.CLOSED &&
             !settingsOpen && !wallpaperManagerOpen && !hiddenAppsOpen &&
             !systemWidgetPickerOpen && !dockEditing && !widgetsEditing && !marketplaceOpen &&
-            !quickNoteOpen,
+            !quickNoteVisible,
     ) { events ->
         try {
             events.collect { event ->
@@ -1071,7 +1079,7 @@ fun NoriLauncherRoot(
         enabled = drawerController.phase != DrawerPhase.CLOSED &&
             !settingsOpen && !wallpaperManagerOpen && !hiddenAppsOpen &&
             !systemWidgetPickerOpen && !dockEditing && !widgetsEditing && !marketplaceOpen &&
-            !quickNoteOpen,
+            !quickNoteVisible,
     ) { events ->
         try {
             events.collect { event ->
@@ -1178,7 +1186,7 @@ fun NoriLauncherRoot(
         // opens the drawer from anywhere on the home screen.
         if (controller.phase == BeltPhase.CLOSED && depthStage == DepthStage.IDLE &&
             !dockEditing && !widgetsEditing && !settingsOpen && !wallpaperManagerOpen &&
-            !marketplaceOpen && !hiddenAppsOpen && !systemWidgetPickerOpen && !quickNoteOpen
+            !marketplaceOpen && !hiddenAppsOpen && !systemWidgetPickerOpen && !quickNoteVisible
         ) {
             Box(
                 Modifier
@@ -1309,7 +1317,8 @@ fun NoriLauncherRoot(
                                                     HapticFeedbackConstants.SEGMENT_FREQUENT_TICK,
                                                 )
                                                 quickNoteFromLeft = quickNoteEdge == true
-                                                quickNoteOpen = true
+                                                quickNoteExpanded = false
+                                                quickNoteVisible = true
                                                 break
                                             }
                                         }
@@ -2280,24 +2289,30 @@ fun NoriLauncherRoot(
         }
 
         AnimatedVisibility(
-            visible = quickNoteOpen && settings.quickNoteEnabled,
+            visible = quickNoteVisible && settings.quickNoteEnabled,
             enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
                 slideInHorizontally(
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    initialOffsetX = { width -> if (quickNoteFromLeft) -width / 10 else width / 10 },
+                    initialOffsetX = { width -> if (quickNoteFromLeft) -width / 4 else width / 4 },
                 ),
             exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
                 slideOutHorizontally(
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    targetOffsetX = { width -> if (quickNoteFromLeft) -width / 10 else width / 10 },
+                    targetOffsetX = { width -> if (quickNoteFromLeft) -width / 4 else width / 4 },
                 ),
-            label = "quick-note-panel",
+            label = "quick-note-island",
         ) {
-            QuickNotePanel(
+            QuickNoteOverlay(
                 sideFromLeft = quickNoteFromLeft,
                 hazeState = hazeState,
                 accent = accent,
-                onDismiss = { quickNoteOpen = false },
+                expanded = quickNoteExpanded,
+                onExpand = {
+                    quickNoteExpanded = true
+                    view.performHapticFeedback(HapticFeedbackConstants.SEGMENT_FREQUENT_TICK)
+                },
+                onCollapse = { quickNoteExpanded = false },
+                onDismiss = { dismissQuickNote() },
             )
         }
 

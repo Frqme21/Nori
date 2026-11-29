@@ -1,5 +1,11 @@
 package frqme.isa.nori.ui.notes
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -24,6 +30,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Note
+import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,9 +62,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
 import frqme.isa.nori.notes.QuickNote
 import frqme.isa.nori.notes.QuickNotePoint
@@ -59,27 +74,170 @@ import kotlin.math.hypot
 
 private enum class QuickNoteMode { WRITE, DRAW }
 
-private val CanvasShape = RoundedCornerShape(20.dp)
+private val IslandWidth = 48.dp
+private val IslandHeight = 136.dp
+private val PillRadius = 26.dp
+private val SheetRadius = 28.dp
 
 /**
- * Compact side sheet for capturing an idea without leaving the home screen.
- * Content is saved locally by [rememberQuickNoteStore] and is deliberately not
- * part of `.nori` exports.
+ * One morphing surface with two states: a slim edge island and the note sheet.
+ * The swipe only reveals the island; tapping it grows the same surface into the
+ * editor, so there is no second window fading in over the first.
  */
 @Composable
-fun QuickNotePanel(
+fun QuickNoteOverlay(
     sideFromLeft: Boolean,
     hazeState: HazeState?,
     accent: Color,
+    expanded: Boolean,
+    onExpand: () -> Unit,
+    onCollapse: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     val store = rememberQuickNoteStore()
     val note = store.saved
+
+    fun update(next: QuickNote) = store.save(next)
+
+    val scrimAlpha by animateFloatAsState(
+        targetValue = if (expanded) 0.34f else 0f,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "quick-note-scrim",
+    )
+
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = scrimAlpha))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = if (expanded) onCollapse else onDismiss,
+                ),
+        )
+
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+        ) {
+            val morph = spring<Dp>(
+                stiffness = Spring.StiffnessMediumLow,
+                dampingRatio = 0.88f,
+            )
+            val width by animateDpAsState(
+                targetValue = if (expanded) minOf(maxWidth * 0.88f, 340.dp) else IslandWidth,
+                animationSpec = morph,
+                label = "quick-note-width",
+            )
+            val height by animateDpAsState(
+                targetValue = if (expanded) maxHeight else IslandHeight,
+                animationSpec = morph,
+                label = "quick-note-height",
+            )
+
+            // Rounded on every side as an island, then flattened against the
+            // edge it came from as it becomes a sheet.
+            val topStart by animateDpAsState(
+                targetValue = if (!expanded) PillRadius else if (sideFromLeft) 0.dp else SheetRadius,
+                animationSpec = morph,
+                label = "quick-note-top-start",
+            )
+            val topEnd by animateDpAsState(
+                targetValue = if (!expanded) PillRadius else if (sideFromLeft) SheetRadius else 0.dp,
+                animationSpec = morph,
+                label = "quick-note-top-end",
+            )
+            val bottomEnd by animateDpAsState(
+                targetValue = if (!expanded) PillRadius else if (sideFromLeft) SheetRadius else 0.dp,
+                animationSpec = morph,
+                label = "quick-note-bottom-end",
+            )
+            val bottomStart by animateDpAsState(
+                targetValue = if (!expanded) PillRadius else if (sideFromLeft) 0.dp else SheetRadius,
+                animationSpec = morph,
+                label = "quick-note-bottom-start",
+            )
+            val shape = RoundedCornerShape(topStart, topEnd, bottomEnd, bottomStart)
+
+            NoriGlassCard(
+                hazeState = hazeState,
+                shape = shape,
+                tint = Color(0xFF0D111B),
+                opacity = if (expanded) 0.62f else 0.5f,
+                blurRadius = 24.dp,
+                accent = accent,
+                modifier = Modifier
+                    .align(if (sideFromLeft) Alignment.CenterStart else Alignment.CenterEnd)
+                    .width(width)
+                    .height(height),
+                onClick = if (expanded) null else onExpand,
+            ) {
+                Crossfade(targetState = expanded) { isExpanded ->
+                    if (isExpanded) {
+                        ExpandedNoteContent(
+                            note = note,
+                            accent = accent,
+                            onUpdate = ::update,
+                            onCollapse = onCollapse,
+                        )
+                    } else {
+                        IslandContent(note = note, accent = accent)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IslandContent(
+    note: QuickNote,
+    accent: Color,
+) {
+    Column(
+        Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.Note,
+            contentDescription = "Open quick note",
+            tint = accent,
+            modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.height(14.dp))
+        Box(
+            Modifier
+                .size(width = 3.dp, height = 34.dp)
+                .clip(RoundedCornerShape(50))
+                .background(accent.copy(alpha = 0.72f)),
+        )
+        Spacer(Modifier.height(14.dp))
+        Box(
+            Modifier
+                .size(9.dp)
+                .clip(CircleShape)
+                .background(Color(note.colorArgb))
+                .border(0.75.dp, Color.White.copy(alpha = 0.25f), CircleShape),
+        )
+    }
+}
+
+@Composable
+private fun ExpandedNoteContent(
+    note: QuickNote,
+    accent: Color,
+    onUpdate: (QuickNote) -> Unit,
+    onCollapse: () -> Unit,
+) {
     var mode by remember { mutableStateOf(QuickNoteMode.WRITE) }
     var clearArmed by remember { mutableStateOf(false) }
-
     LaunchedEffect(note) { clearArmed = false }
 
+    val selectedColor = Color(note.colorArgb)
     val palette = remember(accent) {
         listOf(
             accent,
@@ -90,207 +248,160 @@ fun QuickNotePanel(
             Color(0xFFF9A8D4),
         )
     }
-    val selectedColor = Color(note.colorArgb)
+    val buttonColors = IconButtonDefaults.iconButtonColors(
+        contentColor = Color.White.copy(alpha = 0.72f),
+        disabledContentColor = Color.White.copy(alpha = 0.24f),
+    )
 
-    fun update(next: QuickNote) = store.save(next)
-
-    Box(Modifier.fillMaxSize()) {
-        // A soft scrim keeps focus on the panel without hiding the wallpaper.
+    Column(
+        Modifier
+            .fillMaxSize()
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+    ) {
         Box(
             Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.32f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onDismiss,
-                ),
+                .align(Alignment.CenterHorizontally)
+                .size(width = 34.dp, height = 4.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.2f))
+                .clickable(onClick = onCollapse),
         )
 
-        BoxWithConstraints(
-            Modifier
-                .align(if (sideFromLeft) Alignment.CenterStart else Alignment.CenterEnd)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(horizontal = 12.dp),
-        ) {
-            val panelWidth = minOf(maxWidth * 0.9f, 340.dp)
-            val panelShape = if (sideFromLeft) {
-                RoundedCornerShape(0.dp, 28.dp, 28.dp, 0.dp)
-            } else {
-                RoundedCornerShape(28.dp, 0.dp, 0.dp, 28.dp)
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "Quick note",
+                style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = onCollapse, colors = buttonColors) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Collapse quick note",
+                    modifier = Modifier.size(19.dp),
+                )
             }
+        }
 
-            NoriGlassCard(
-                hazeState = hazeState,
-                shape = panelShape,
-                tint = Color(0xFF0B101B),
-                opacity = 0.52f,
-                blurRadius = 24.dp,
+        Spacer(Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            NoteModeChip(
+                label = "Write",
+                icon = Icons.AutoMirrored.Rounded.Note,
+                active = mode == QuickNoteMode.WRITE,
                 accent = accent,
-                modifier = Modifier
-                    .width(panelWidth)
-                    .height(maxHeight)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = {},
+                onClick = { mode = QuickNoteMode.WRITE },
+            )
+            NoteModeChip(
+                label = "Draw",
+                icon = Icons.Rounded.Brush,
+                active = mode == QuickNoteMode.DRAW,
+                accent = accent,
+                onClick = { mode = QuickNoteMode.DRAW },
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            palette.forEach { color ->
+                val isSelected = color.toArgb() == note.colorArgb
+                Box(
+                    Modifier
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(color)
+                        .border(
+                            width = if (isSelected) 2.dp else 0.75.dp,
+                            color = if (isSelected) accent else Color.White.copy(alpha = 0.22f),
+                            shape = CircleShape,
+                        )
+                        .clickable { onUpdate(note.copy(colorArgb = color.toArgb())) },
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            when (mode) {
+                QuickNoteMode.WRITE -> BasicTextField(
+                    value = note.text,
+                    onValueChange = { value -> onUpdate(note.copy(text = value)) },
+                    maxLines = Int.MAX_VALUE,
+                    cursorBrush = SolidColor(accent),
+                    textStyle = TextStyle(
+                        color = Color.White,
+                        fontSize = MaterialTheme.typography.bodyMedium.fontSize,
+                        lineHeight = MaterialTheme.typography.bodyMedium.lineHeight,
                     ),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.White.copy(alpha = 0.045f))
+                        .verticalScroll(rememberScrollState())
+                        .padding(14.dp),
+                    decorationBox = { inner ->
+                        if (note.text.isEmpty()) {
+                            Text(
+                                text = "Write something...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color.White.copy(alpha = 0.32f),
+                            )
+                        }
+                        inner()
+                    },
+                )
+
+                QuickNoteMode.DRAW -> QuickNoteDrawingSurface(
+                    note = note,
+                    onStrokesChange = { strokes -> onUpdate(note.copy(strokes = strokes)) },
+                )
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Saved locally",
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White.copy(alpha = 0.4f),
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(
+                onClick = { onUpdate(note.copy(strokes = note.strokes.dropLast(1))) },
+                enabled = note.strokes.isNotEmpty(),
+                colors = buttonColors,
             ) {
-                Column(Modifier.fillMaxSize().padding(18.dp)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = "Quick note",
-                                color = Color.White,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                text = "Saved on this device",
-                                color = Color.White.copy(alpha = 0.45f),
-                                fontSize = 10.sp,
-                            )
-                        }
-                        Box(
-                            Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.08f))
-                                .border(0.75.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                                .clickable(onClick = onDismiss),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = "×",
-                                color = Color.White.copy(alpha = 0.82f),
-                                fontSize = 20.sp,
-                            )
-                        }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.Undo,
+                    contentDescription = "Undo last stroke",
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            IconButton(
+                onClick = {
+                    if (clearArmed) {
+                        onUpdate(QuickNote(colorArgb = note.colorArgb))
+                    } else {
+                        clearArmed = true
                     }
-
-                    Spacer(Modifier.height(16.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        NoteModeChip(
-                            label = "Write",
-                            active = mode == QuickNoteMode.WRITE,
-                            accent = accent,
-                            onClick = { mode = QuickNoteMode.WRITE },
-                        )
-                        NoteModeChip(
-                            label = "Draw",
-                            active = mode == QuickNoteMode.DRAW,
-                            accent = accent,
-                            onClick = { mode = QuickNoteMode.DRAW },
-                        )
-                    }
-
-                    Spacer(Modifier.height(14.dp))
-                    Text(
-                        text = "INK COLOR",
-                        color = Color.White.copy(alpha = 0.42f),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        palette.forEach { color ->
-                            val isSelected = color.toArgb() == note.colorArgb
-                            Box(
-                                Modifier
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .background(color)
-                                    .border(
-                                        width = if (isSelected) 2.dp else 0.75.dp,
-                                        color = if (isSelected) accent else Color.White.copy(alpha = 0.2f),
-                                        shape = CircleShape,
-                                    )
-                                    .clickable { update(note.copy(colorArgb = color.toArgb())) },
-                            )
-                        }
-                    }
-
-                    Box(Modifier.fillMaxWidth().weight(1f).padding(vertical = 16.dp)) {
-                        when (mode) {
-                            QuickNoteMode.WRITE -> BasicTextField(
-                                value = note.text,
-                                onValueChange = { value -> update(note.copy(text = value)) },
-                                maxLines = Int.MAX_VALUE,
-                                cursorBrush = SolidColor(selectedColor),
-                                textStyle = TextStyle(
-                                    color = Color.White,
-                                    fontSize = 14.sp,
-                                    lineHeight = 21.sp,
-                                ),
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(CanvasShape)
-                                    .background(Color.White.copy(alpha = 0.05f))
-                                    .border(0.75.dp, Color.White.copy(alpha = 0.12f), CanvasShape)
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(14.dp),
-                                decorationBox = { inner ->
-                                    if (note.text.isEmpty()) {
-                                        Text(
-                                            text = "Drop an idea here...",
-                                            color = Color.White.copy(alpha = 0.34f),
-                                            fontSize = 14.sp,
-                                        )
-                                    }
-                                    inner()
-                                },
-                            )
-
-                            QuickNoteMode.DRAW -> QuickNoteDrawingSurface(
-                                note = note,
-                                selectedColor = selectedColor,
-                                onStrokesChange = { strokes -> update(note.copy(strokes = strokes)) },
-                            )
-                        }
-                    }
-
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = "Undo",
-                            color = if (note.strokes.isEmpty()) {
-                                Color.White.copy(alpha = 0.28f)
-                            } else {
-                                Color.White.copy(alpha = 0.78f)
-                            },
-                            fontSize = 12.sp,
-                            modifier = Modifier.clickable(enabled = note.strokes.isNotEmpty()) {
-                                update(note.copy(strokes = note.strokes.dropLast(1)))
-                            },
-                        )
-                        Text(
-                            text = if (clearArmed) "Tap again to clear" else "Clear all",
-                            color = if (clearArmed) Color(0xFFFFB4AB) else Color.White.copy(alpha = 0.58f),
-                            fontSize = 12.sp,
-                            modifier = Modifier.clickable {
-                                if (clearArmed) {
-                                    update(QuickNote(colorArgb = note.colorArgb))
-                                } else {
-                                    clearArmed = true
-                                }
-                            },
-                        )
-                        Text(
-                            text = "Done",
-                            color = accent,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.clickable(onClick = onDismiss),
-                        )
-                    }
-                }
+                },
+                colors = IconButtonDefaults.iconButtonColors(
+                    contentColor = if (clearArmed) {
+                        Color(0xFFFFB4AB)
+                    } else {
+                        Color.White.copy(alpha = 0.72f)
+                    },
+                ),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Delete,
+                    contentDescription = if (clearArmed) "Tap again to clear note" else "Clear note",
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }
@@ -299,31 +410,41 @@ fun QuickNotePanel(
 @Composable
 private fun NoteModeChip(
     label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
     active: Boolean,
     accent: Color,
     onClick: () -> Unit,
 ) {
-    Box(
+    val background by animateColorAsState(
+        targetValue = if (active) accent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.05f),
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "quick-note-chip-background",
+    )
+    val outline by animateColorAsState(
+        targetValue = if (active) accent.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.12f),
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        label = "quick-note-chip-outline",
+    )
+    Row(
         Modifier
             .clip(RoundedCornerShape(50))
-            .background(if (active) accent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.06f))
-            .border(
-                0.75.dp,
-                if (active) accent.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.12f),
-                RoundedCornerShape(50),
-            )
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(horizontal = 14.dp, vertical = 7.dp),
+            .background(background)
+            .border(0.75.dp, outline, RoundedCornerShape(50))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            modifier = Modifier.size(15.dp),
+            tint = if (active) accent else Color.White.copy(alpha = 0.6f),
+        )
         Text(
             text = label,
-            color = if (active) Color.White else Color.White.copy(alpha = 0.62f),
-            fontSize = 12.sp,
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (active) Color.White else Color.White.copy(alpha = 0.66f),
         )
     }
 }
@@ -331,11 +452,9 @@ private fun NoteModeChip(
 @Composable
 private fun QuickNoteDrawingSurface(
     note: QuickNote,
-    selectedColor: Color,
     onStrokesChange: (List<QuickNoteStroke>) -> Unit,
 ) {
     val noteState = rememberUpdatedState(note)
-    val colorState = rememberUpdatedState(selectedColor)
     val onChangeState = rememberUpdatedState(onStrokesChange)
     var activePoints by remember { mutableStateOf(emptyList<QuickNotePoint>()) }
     var activeColorArgb by remember { mutableStateOf(note.colorArgb) }
@@ -343,9 +462,8 @@ private fun QuickNoteDrawingSurface(
     Box(
         Modifier
             .fillMaxSize()
-            .clip(CanvasShape)
-            .background(Color.White.copy(alpha = 0.05f))
-            .border(0.75.dp, Color.White.copy(alpha = 0.12f), CanvasShape)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Color.White.copy(alpha = 0.045f))
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -354,7 +472,7 @@ private fun QuickNoteDrawingSurface(
                             ?: continue
                         val width = size.width.toFloat().coerceAtLeast(1f)
                         val height = size.height.toFloat().coerceAtLeast(1f)
-                        val strokeColor = colorState.value.toArgb()
+                        val strokeColor = Color(noteState.value.colorArgb).toArgb()
                         val points = mutableListOf<QuickNotePoint>()
                         var lastDrawnX = down.position.x
                         var lastDrawnY = down.position.y
@@ -401,9 +519,7 @@ private fun QuickNoteDrawingSurface(
             },
     ) {
         Canvas(Modifier.fillMaxSize()) {
-            note.strokes.forEach { stroke ->
-                drawQuickStroke(stroke, stroke.colorArgb, 1f)
-            }
+            note.strokes.forEach { stroke -> drawQuickStroke(stroke, 1f) }
             if (activePoints.isNotEmpty()) {
                 drawQuickStroke(
                     stroke = QuickNoteStroke(
@@ -411,7 +527,6 @@ private fun QuickNoteDrawingSurface(
                         widthDp = 3.5f,
                         points = activePoints,
                     ),
-                    colorArgb = activeColorArgb,
                     alpha = 0.92f,
                 )
             }
@@ -421,7 +536,6 @@ private fun QuickNoteDrawingSurface(
 
 private fun DrawScope.drawQuickStroke(
     stroke: QuickNoteStroke,
-    colorArgb: Int,
     alpha: Float,
 ) {
     val points = stroke.points
@@ -439,7 +553,7 @@ private fun DrawScope.drawQuickStroke(
     }
     drawPath(
         path = path,
-        color = Color(colorArgb).copy(alpha = alpha),
+        color = Color(stroke.colorArgb).copy(alpha = alpha),
         style = Stroke(
             width = stroke.widthDp.dp.toPx(),
             cap = StrokeCap.Round,
