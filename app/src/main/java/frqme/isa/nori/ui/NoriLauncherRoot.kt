@@ -1362,6 +1362,16 @@ fun NoriLauncherRoot(
                     forceDrawerFocus = true
                     drawerController.open()
                 },
+                onSwipeUp = {
+                    if (controller.phase == BeltPhase.CLOSED && depthStage == DepthStage.IDLE &&
+                        !dockEditing && !widgetsEditing && !settingsOpen && !wallpaperManagerOpen &&
+                        !marketplaceOpen &&
+                        (drawerController.phase == DrawerPhase.CLOSED ||
+                            drawerController.phase == DrawerPhase.CLOSING)
+                    ) {
+                        drawerController.open()
+                    }
+                },
                 depthCutout = depthCutoutUri,
                 depthCutoutAlpha = { 1f - depthElementsHidden },
                 modifier = Modifier.fillMaxSize(),

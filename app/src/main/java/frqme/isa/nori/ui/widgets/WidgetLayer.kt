@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -89,6 +90,8 @@ fun WidgetLayer(
     onDragActive: (Boolean) -> Unit = {},
     /** Opens Nori's own Spotlight with the keyboard already focused. */
     onOpenSearch: () -> Unit = {},
+    /** Opens the app drawer when a home widget is swiped up. */
+    onSwipeUp: () -> Unit = {},
     /** Transparent subject PNG, drawn over clocks but under other home UI. */
     depthCutout: Uri? = null,
     depthCutoutAlpha: () -> Float = { 1f },
@@ -145,6 +148,7 @@ fun WidgetLayer(
                     onBounds = { rect -> bounds[item.id] = rect },
                     onDragActive = onDragActive,
                     onOpenSearch = onOpenSearch,
+                    onSwipeUp = onSwipeUp,
                     gridOrigin = gridOrigin,
                 )
             }
@@ -192,6 +196,7 @@ fun WidgetLayer(
                     onBounds = { rect -> bounds[item.id] = rect },
                     onDragActive = onDragActive,
                     onOpenSearch = onOpenSearch,
+                    onSwipeUp = onSwipeUp,
                     gridOrigin = gridOrigin,
                 )
             }
@@ -223,6 +228,7 @@ private fun WidgetCell(
     onBounds: (Rect) -> Unit,
     onDragActive: (Boolean) -> Unit,
     onOpenSearch: () -> Unit,
+    onSwipeUp: () -> Unit,
     gridOrigin: Offset,
 ) {
     val density = LocalDensity.current
@@ -279,6 +285,23 @@ private fun WidgetCell(
                         (position.x + s.width).toInt(),
                         (position.y + s.height).toInt(),
                     ),
+                )
+            }
+            // The root home gesture skips widget bounds so taps and widget
+            // controls stay untouched. A deliberate upward drag still opens
+            // the drawer, matching the same gesture on empty home space.
+            .pointerInput(item.id, editing) {
+                if (editing) return@pointerInput
+                var opened = false
+                detectVerticalDragGestures(
+                    onDragStart = { opened = false },
+                    onVerticalDrag = { change, dragAmount ->
+                        if (!opened && dragAmount < 0f) {
+                            opened = true
+                            change.consume()
+                            onSwipeUp()
+                        }
+                    },
                 )
             },
     ) {
