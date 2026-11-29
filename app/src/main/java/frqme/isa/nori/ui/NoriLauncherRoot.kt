@@ -1106,7 +1106,7 @@ fun NoriLauncherRoot(
                 val irisTargetPreset = if (irisAnimating) presets.firstOrNull { it.id == irisTargetId } else null
                 IrisWallpaperLayer(
                     current = irisTargetPreset ?: activePreset,
-                    previous = if (irisAnimating) activePreset else null,
+                    previous = if (irisAnimating) (irisPrevious ?: activePreset) else null,
                     tapCenter = irisTapCenter,
                     isAnimating = irisAnimating,
                     blurRadius = {
@@ -1581,6 +1581,9 @@ fun NoriLauncherRoot(
                         irisTargetId = id
                         irisAnimating = true
                     }
+                    // Save on the apply itself. Waiting for the iris callback
+                    // could lose the selection if the animation was replaced.
+                    setActiveWallpaper(id)
                     controller.close()
                 }
 
