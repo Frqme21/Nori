@@ -595,6 +595,10 @@ fun ArcTickerSwitcher(
     val selectState = rememberUpdatedState(onSelect)
     val lastIndex = (presets.size - 1).coerceAtLeast(0)
     val heroPreset = presets.getOrNull(activeIndex) ?: presets.firstOrNull()
+    // pointerInput(Unit) keeps its lambda for the selector's lifetime, so the
+    // apply tap must read the live index instead of the initial composition.
+    val activeIndexState = rememberUpdatedState(activeIndex)
+    val heroPresetState = rememberUpdatedState(heroPreset)
 
     LaunchedEffect(activeIndex) {
         if (activeIndex != displayedIndex) {
@@ -771,7 +775,8 @@ fun ArcTickerSwitcher(
                     detectTapGestures { position ->
                         if (committing) return@detectTapGestures
                         val center = Offset(centerX, centerY)
-                        if (heroPreset != null &&
+                        val currentIndex = activeIndexState.value
+                        if (heroPresetState.value != null &&
                             (position - center).getDistance() <= cardWidthPx * 0.42f
                         ) {
                             committing = true
@@ -779,7 +784,7 @@ fun ArcTickerSwitcher(
                             scope.launch {
                                 commit.animateTo(1f, tween(140, easing = FastOutSlowInEasing))
                                 commit.animateTo(2f, tween(300, easing = FastOutSlowInEasing))
-                                selectState.value(activeIndex, center)
+                                selectState.value(currentIndex, center)
                             }
                             return@detectTapGestures
                         }
