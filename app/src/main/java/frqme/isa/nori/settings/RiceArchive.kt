@@ -66,7 +66,6 @@ object RiceArchive {
             ls.put("autoOpenKeyboard", settings.autoOpenKeyboard)
             ls.put("hiddenAppPackages", JSONArray(settings.hiddenAppPackages.toList()))
             ls.put("hideHiddenAppsEverywhere", settings.hideHiddenAppsEverywhere)
-            ls.put("quickNoteEnabled", settings.quickNoteEnabled)
             ls.put("parallaxEnabled", settings.parallaxEnabled)
             ls.put("parallaxIntensity", settings.parallaxIntensity.toDouble())
             ls.put("hasCompletedOnboarding", settings.hasCompletedOnboarding)
@@ -183,13 +182,6 @@ object RiceArchive {
                             .toSet()
                     }.getOrDefault(emptySet()),
                     hideHiddenAppsEverywhere = ls.optBoolean("hideHiddenAppsEverywhere", false),
-                    // Older .nori files predate quick notes; keep the device's
-                    // current choice instead of silently enabling the gesture.
-                    quickNoteEnabled = if (ls.has("quickNoteEnabled")) {
-                        ls.optBoolean("quickNoteEnabled", false)
-                    } else {
-                        settingsStore.saved.quickNoteEnabled
-                    },
                     parallaxEnabled = ls.optBoolean("parallaxEnabled", true),
                     parallaxIntensity = ls.optDouble("parallaxIntensity", 0.6)
                         .toFloat()

@@ -64,8 +64,6 @@ data class LauncherSettings(
     val hideHiddenAppsEverywhere: Boolean = false,
     /** Enables the local ML Kit "make depth wallpaper" action. */
     val depthWallpapersEnabled: Boolean = false,
-    /** Quick note side panel, opened by an inward swipe from either edge. */
-    val quickNoteEnabled: Boolean = false,
     /** Gyroscope-driven wallpaper depth; sensor sleeps while off. */
     val parallaxEnabled: Boolean = true,
     /** Strength of the parallax shift, 0f (none) to 1f (full). */
@@ -122,7 +120,6 @@ class LauncherSettingsStore(context: Context) {
                 ?: emptySet(),
             hideHiddenAppsEverywhere = prefs.getBoolean("hideHiddenAppsEverywhere", false),
             depthWallpapersEnabled = prefs.getBoolean("depthWallpapersEnabled", false),
-            quickNoteEnabled = prefs.getBoolean("quickNoteEnabled", false),
             parallaxEnabled = prefs.getBoolean("parallaxEnabled", true),
             parallaxIntensity = prefs.getFloat("parallaxIntensity", 0.6f).coerceIn(0f, 1f),
             hasCompletedOnboarding = prefs.getBoolean("hasCompletedOnboarding", false),
@@ -147,7 +144,6 @@ class LauncherSettingsStore(context: Context) {
             .putString("hiddenAppPackages", settings.hiddenAppPackages.joinToString(","))
             .putBoolean("hideHiddenAppsEverywhere", settings.hideHiddenAppsEverywhere)
             .putBoolean("depthWallpapersEnabled", settings.depthWallpapersEnabled)
-            .putBoolean("quickNoteEnabled", settings.quickNoteEnabled)
             .putBoolean("parallaxEnabled", settings.parallaxEnabled)
             .putFloat("parallaxIntensity", settings.parallaxIntensity.coerceIn(0f, 1f))
             .putBoolean("hasCompletedOnboarding", settings.hasCompletedOnboarding)
