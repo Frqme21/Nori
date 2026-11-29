@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -24,10 +25,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -38,10 +41,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.Image
 import androidx.compose.ui.unit.Dp
@@ -49,6 +55,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import dev.chrisbanes.haze.HazeState
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import frqme.isa.nori.R
 import frqme.isa.nori.audio.VisualizerState
 import frqme.isa.nori.drawer.AppInfo
@@ -61,6 +70,8 @@ import kotlin.math.roundToInt
  * the navigation bar underneath. Everything above the dock belongs to the grid.
  */
 val DOCK_RESERVE = 136.dp
+
+private const val EDGE_PAGE_DWELL_MS = 650L
 
 /**
  * The live home grid. In edit mode each widget can be dragged between cells
@@ -92,12 +103,24 @@ fun WidgetLayer(
     onOpenSearch: () -> Unit = {},
     /** Opens the app drawer when a home widget is swiped up. */
     onSwipeUp: () -> Unit = {},
+    /** Double tap on a widget body opens the desktop cube overview. */
+    onDoubleTap: () -> Unit = {},
+    /** Page switching while a widget is dragged in edit mode. */
+    pageCount: Int = 1,
+    currentPage: Int = 0,
+    onDrag: (String, Float, Float, Int, Int) -> Unit = { _, _, _, _, _ -> },
+    /** Ghost state owned by another page while a drag crosses over. */
+    externalDragId: String? = null,
+    externalDragOffset: Offset = Offset.Zero,
+    externalDragTarget: Pair<Int, Int>? = null,
+    onPageEdge: (String, Int, Int, Int, Int) -> Pair<Int, Int>? = { _, _, _, _, _ -> null },
     /** Transparent subject PNG, drawn over clocks but under other home UI. */
     depthCutout: Uri? = null,
     depthCutoutAlpha: () -> Float = { 1f },
     modifier: Modifier = Modifier,
 ) {
     val bounds = remember { mutableStateMapOf<String, Rect>() }
+    val density = LocalDensity.current
     var gridOrigin by remember { mutableStateOf(Offset.Zero) }
     val onBoundsState = rememberUpdatedState(onBounds)
     LaunchedEffect(Unit) {
@@ -125,6 +148,7 @@ fun WidgetLayer(
             val cellHeight: Dp = maxHeight / WIDGET_ROWS
 
             clockItems.forEach { item ->
+                key(item.id) {
                 WidgetCell(
                     item = item,
                     others = items,
@@ -149,8 +173,20 @@ fun WidgetLayer(
                     onDragActive = onDragActive,
                     onOpenSearch = onOpenSearch,
                     onSwipeUp = onSwipeUp,
+                    onDoubleTap = onDoubleTap,
+                    pageCount = pageCount,
+                    currentPage = currentPage,
+                    onDrag = onDrag,
+                    externalDragId = externalDragId,
+                    externalDragOffset = externalDragOffset,
+                    externalDragTarget = externalDragTarget,
+                    onPageEdge = { direction, col, row, sourcePage ->
+                        onPageEdge(item.id, direction, col, row, sourcePage)
+                    },
                     gridOrigin = gridOrigin,
+                    gridWidthPx = with(density) { maxWidth.toPx() },
                 )
+                }
             }
         }
 
@@ -173,6 +209,7 @@ fun WidgetLayer(
             val cellHeight: Dp = maxHeight / WIDGET_ROWS
 
             foregroundItems.forEach { item ->
+                key(item.id) {
                 WidgetCell(
                     item = item,
                     others = items,
@@ -197,8 +234,20 @@ fun WidgetLayer(
                     onDragActive = onDragActive,
                     onOpenSearch = onOpenSearch,
                     onSwipeUp = onSwipeUp,
+                    onDoubleTap = onDoubleTap,
+                    pageCount = pageCount,
+                    currentPage = currentPage,
+                    onDrag = onDrag,
+                    externalDragId = externalDragId,
+                    externalDragOffset = externalDragOffset,
+                    externalDragTarget = externalDragTarget,
+                    onPageEdge = { direction, col, row, sourcePage ->
+                        onPageEdge(item.id, direction, col, row, sourcePage)
+                    },
                     gridOrigin = gridOrigin,
+                    gridWidthPx = with(density) { maxWidth.toPx() },
                 )
+                }
             }
         }
     }
@@ -229,10 +278,23 @@ private fun WidgetCell(
     onDragActive: (Boolean) -> Unit,
     onOpenSearch: () -> Unit,
     onSwipeUp: () -> Unit,
+    onDoubleTap: () -> Unit,
+    pageCount: Int,
+    currentPage: Int,
+    onDrag: (String, Float, Float, Int, Int) -> Unit,
+    externalDragId: String?,
+    externalDragOffset: Offset,
+    externalDragTarget: Pair<Int, Int>?,
+    onPageEdge: (Int, Int, Int, Int) -> Pair<Int, Int>?,
     gridOrigin: Offset,
+    gridWidthPx: Float,
 ) {
     val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val edgePx = with(density) { 48.dp.toPx() }
     val gap = 6.dp
+    val gapPx = with(density) { gap.toPx() }
     var col by remember { mutableIntStateOf(item.column) }
     var row by remember { mutableIntStateOf(item.row) }
     var widthCells by remember { mutableIntStateOf(item.width) }
@@ -240,6 +302,8 @@ private fun WidgetCell(
     var moving by remember { mutableStateOf(false) }
     var resizing by remember { mutableStateOf(false) }
     var cellOrigin by remember { mutableStateOf(Offset.Zero) }
+    var dragOffset by remember { mutableStateOf(Offset.Zero) }
+    val pageWidthPx = LocalContext.current.resources.displayMetrics.widthPixels.toFloat()
 
     // Read fresh each event so the dragging gesture survives the grid growing
     // under it, and so positions stay pinned to the finger.
@@ -247,6 +311,9 @@ private fun WidgetCell(
     val cellPxHeight = rememberUpdatedState(with(density) { cellHeight.toPx() })
     val gridOriginState = rememberUpdatedState(gridOrigin)
     val othersState = rememberUpdatedState(others)
+    val pageCountState = rememberUpdatedState(pageCount)
+    val currentPageState = rememberUpdatedState(currentPage)
+    val onPageEdgeState = rememberUpdatedState(onPageEdge)
 
     LaunchedEffect(item.column, item.row, item.width, item.height) {
         col = item.column
@@ -255,7 +322,16 @@ private fun WidgetCell(
         heightCells = item.height
     }
 
-    val rendered = item.copy(column = col, row = row, width = widthCells, height = heightCells)
+    val isExternalGhost = externalDragId == item.id
+    val shownCol = if (isExternalGhost) externalDragTarget?.first ?: col else col
+    val shownRow = if (isExternalGhost) externalDragTarget?.second ?: row else row
+    val shownOffset = if (isExternalGhost) externalDragOffset else dragOffset
+    val rendered = item.copy(
+        column = shownCol,
+        row = shownRow,
+        width = widthCells,
+        height = heightCells,
+    )
     val size = androidx.compose.ui.unit.DpSize(
         cellWidth * widthCells - gap,
         cellHeight * heightCells - gap,
@@ -264,8 +340,8 @@ private fun WidgetCell(
     Box(
         Modifier
             .offset(
-                x = cellWidth * col + gap / 2,
-                y = cellHeight * row + gap / 2,
+                x = cellWidth * shownCol + gap / 2 + (shownOffset.x / density.density).dp,
+                y = cellHeight * shownRow + gap / 2 + (shownOffset.y / density.density).dp,
             )
             .size(size)
             .graphicsLayer {
@@ -303,6 +379,12 @@ private fun WidgetCell(
                         }
                     },
                 )
+            }
+            // Separate detector: the drag modifier above consumes its own
+            // gestures, so double tap needs its own pointer input pass.
+            .pointerInput(item.id, editing, onDoubleTap) {
+                if (editing) return@pointerInput
+                detectTapGestures(onDoubleTap = { onDoubleTap() })
             },
     ) {
         WidgetContent(
@@ -367,11 +449,23 @@ private fun WidgetCell(
                     .pointerInput(item.id) {
                         var grabX = 0f
                         var grabY = 0f
+                        var edgeDirection = 0
+                        var edgeTriggered = false
+                        var edgeJob: Job? = null
+                        // The gesture stays on the source cell; correct pointer
+                        // reads by the number of whole screens it has shifted.
+                        val startPage = currentPageState.value
+                        var dragPage = startPage
+                        var pageShiftPx = 0f
                         detectDragGestures(
                             onDragStart = { offset ->
                                 grabX = offset.x
                                 grabY = offset.y
+                                dragOffset = Offset.Zero
                                 moving = true
+                                edgeDirection = 0
+                                edgeTriggered = false
+                                edgeJob?.cancel()
                                 // Collapse the editor sheet and leave it away so
                                 // the widget can reach and stay in the lower rows.
                                 onDragActive(true)
@@ -384,15 +478,25 @@ private fun WidgetCell(
                                 if (cellW <= 0f || cellH <= 0f) return@detectDragGestures
                                 // Absolute pointer position: the widget stays
                                 // under the finger even while cells grow.
-                                val pointerX = cellOrigin.x + change.position.x
+                                val pointerX = cellOrigin.x + change.position.x - pageShiftPx
                                 val pointerY = cellOrigin.y + change.position.y
                                 val origin = gridOriginState.value
-                                val left = pointerX - origin.x - grabX
-                                val top = pointerY - origin.y - grabY
+                                // Grid-relative pointer: the parent slides a
+                                // screen width on page change, which would flip
+                                // a root-space edge test back to the old page.
+                                val gridX = pointerX - origin.x
+                                val gridY = pointerY - origin.y
+                                val left = gridX - grabX
+                                val top = gridY - grabY
                                 val nextCol = (left / cellW).roundToInt()
                                     .coerceIn(0, WIDGET_COLUMNS - widthCells)
                                 val nextRow = (top / cellH).roundToInt()
                                     .coerceIn(0, WIDGET_ROWS - heightCells)
+                                dragOffset = Offset(
+                                    left - (cellW * col + gapPx / 2f),
+                                    top - (cellH * row + gapPx / 2f),
+                                )
+                                onDrag(item.id, dragOffset.x, dragOffset.y, nextCol, nextRow)
                                 // Collision-check the size the widget has *now*,
                                 // not the size it was first created with. A
                                 // visualizer resized to one row must be able to
@@ -402,12 +506,62 @@ private fun WidgetCell(
                                     col = nextCol
                                     row = nextRow
                                 }
+
+                                // Hold the widget at an edge for a beat to carry
+                                // it to the next page without dropping it.
+                                val page = dragPage
+                                val pages = pageCountState.value
+                                val edge = when {
+                                    pages > 1 && gridX < edgePx && page > 0 -> -1
+                                    pages > 1 && gridX > gridWidthPx - edgePx && page < pages - 1 -> 1
+                                    else -> 0
+                                }
+                                if (edge != edgeDirection) {
+                                    edgeJob?.cancel()
+                                    edgeDirection = edge
+                                    edgeTriggered = false
+                                    if (edge != 0) {
+                                        edgeJob = scope.launch {
+                                            delay(EDGE_PAGE_DWELL_MS)
+                                            if (edgeTriggered || edgeDirection != edge) return@launch
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            edgeTriggered = true
+                                            val placed = onPageEdgeState.value(
+                                                edge,
+                                                col,
+                                                row,
+                                                dragPage,
+                                            )
+                                            if (placed != null) {
+                                                col = placed.first
+                                                row = placed.second
+                                                dragPage += edge
+                                                pageShiftPx = (dragPage - startPage) * pageWidthPx
+                                                dragOffset = Offset(
+                                                    gridX - grabX - (cellW * col + gapPx / 2f),
+                                                    gridY - grabY - (cellH * row + gapPx / 2f),
+                                                )
+                                                onDrag(
+                                                    item.id,
+                                                    dragOffset.x,
+                                                    dragOffset.y,
+                                                    placed.first,
+                                                    placed.second,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             },
                             onDragEnd = {
+                                edgeJob?.cancel()
                                 moving = false
+                                dragOffset = Offset.Zero
                                 onDragActive(false)
                                 // Persist the live size too, so a resize made in
-                                // this edit session survives the move.
+                                // this edit session survives the move. Drop on
+                                // the latest pointer-derived cell, not the one
+                                // from the page-switch moment.
                                 val candidate = rendered.copy(column = col, row = row)
                                 if (fits(candidate, others)) {
                                     onChange(candidate)
@@ -417,7 +571,9 @@ private fun WidgetCell(
                                 }
                             },
                             onDragCancel = {
+                                edgeJob?.cancel()
                                 moving = false
+                                dragOffset = Offset.Zero
                                 onDragActive(false)
                                 col = item.column
                                 row = item.row
