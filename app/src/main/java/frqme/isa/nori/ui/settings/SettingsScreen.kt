@@ -27,8 +27,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Collections
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Home
@@ -73,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
 import frqme.isa.nori.R
+import frqme.isa.nori.homeicons.MAX_HOME_PAGES
 import frqme.isa.nori.ui.glass.NoriGlassCard
 import frqme.isa.nori.belt.TiltDirection
 import frqme.isa.nori.iconpack.IconPackInfo
@@ -94,6 +97,9 @@ fun SettingsScreen(
     onDrawerStyleChange: (DrawerStyle) -> Unit,
     onAutoOpenKeyboardToggle: () -> Unit,
     onHomeIconsToggle: () -> Unit,
+    onAddHomePage: () -> Unit,
+    onRemoveLastPage: () -> Unit,
+    canRemoveLastPage: Boolean,
     onSwipeDownNotificationsToggle: () -> Unit,
     onDockVisibleToggle: () -> Unit,
     onParallaxToggle: () -> Unit,
@@ -226,6 +232,28 @@ fun SettingsScreen(
                         isDefaultLauncher = isDefaultLauncher,
                         accent = accent,
                         onClick = onSetDefaultLauncher,
+                    )
+                }
+            }
+
+            item {
+                SettingsSection(title = "Home screens", alpha = dimAlpha) {
+                    SettingsActionRow(
+                        icon = Icons.Rounded.Add,
+                        title = "Add home page",
+                        subtitle = "${settings.homePageCount} of $MAX_HOME_PAGES · swipe empty space between pages",
+                        onClick = onAddHomePage,
+                    )
+                    SettingsDivider()
+                    SettingsActionRow(
+                        icon = Icons.Rounded.Delete,
+                        title = "Remove last page",
+                        subtitle = if (canRemoveLastPage) {
+                            "Empty page ${settings.homePageCount} will be removed"
+                        } else {
+                            "Move items off the last page first"
+                        },
+                        onClick = onRemoveLastPage,
                     )
                 }
             }

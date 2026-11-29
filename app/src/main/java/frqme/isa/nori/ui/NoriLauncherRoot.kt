@@ -21,6 +21,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -66,6 +67,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.key
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
@@ -130,12 +132,17 @@ import frqme.isa.nori.R
 import frqme.isa.nori.homeicons.HOME_ICON_COLUMNS
 import frqme.isa.nori.homeicons.HOME_ICON_MAX_SPAN
 import frqme.isa.nori.homeicons.HOME_ICON_ROWS
+import frqme.isa.nori.homeicons.MAX_HOME_PAGES
+import frqme.isa.nori.homeicons.MIN_HOME_PAGES
 import frqme.isa.nori.homeicons.HomeIconItem
 import frqme.isa.nori.homeicons.HomeIconLayer
 import frqme.isa.nori.homeicons.clamped
 import frqme.isa.nori.homeicons.fits
 import frqme.isa.nori.homeicons.nextFreeIconPosition
+import frqme.isa.nori.homeicons.normalizeHomePage
+import frqme.isa.nori.homeicons.normalizeHomePageCount
 import frqme.isa.nori.homeicons.rememberHomeIconStore
+import frqme.isa.nori.homeicons.resolveHomePageSwipe
 import frqme.isa.nori.settings.RiceArchive
 import frqme.isa.nori.settings.rememberLauncherSettingsStore
 import frqme.isa.nori.settings.DrawerStyle
@@ -279,6 +286,10 @@ fun NoriLauncherRoot(
     val parallaxShiftPx = with(density) { (22f * parallaxIntensity).dp.toPx() }
     val foregroundShiftPx = with(density) { (4f * parallaxIntensity).dp.toPx() }
     val homeIconStore = rememberHomeIconStore()
+    // Pages are transient navigation state. Only the count is persisted, so a
+    // fresh HOME intent and every cold start land on the original first page.
+    var activePage by remember { mutableIntStateOf(0) }
+    val pageOffset = remember { Animatable(0f) }
     val visiblePresets = remember(presets, settings.hiddenWallpaperIds) {
         val visible = presets.filter { it.id !in settings.hiddenWallpaperIds }
         visible.ifEmpty { presets }
@@ -516,6 +527,22 @@ fun NoriLauncherRoot(
     val homeIconBounds = remember { mutableStateOf<List<Rect>>(emptyList()) }
     var openFolderId by remember { mutableStateOf<String?>(null) }
     var openFolderRect by remember { mutableStateOf<android.graphics.Rect?>(null) }
+
+    LaunchedEffect(settings.homePageCount) {
+        activePage = normalizeHomePage(activePage, settings.homePageCount)
+    }
+    LaunchedEffect(activePage) {
+        pageOffset.animateTo(
+            activePage.toFloat(),
+            spring(stiffness = Spring.StiffnessMediumLow),
+        )
+        // Old page rectangles must never guard swipes on the new page.
+        widgetBounds.value = emptyList()
+        homeIconBounds.value = emptyList()
+        openFolderId = null
+        openFolderRect = null
+    }
+
     val widgetsProgress by animateFloatAsState(
         targetValue = if (widgetsEditing) 1f else 0f,
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
@@ -524,9 +551,10 @@ fun NoriLauncherRoot(
 
     // One shared capture session feeds every visualizer widget; it only runs
     // while one is on the grid and the launcher is in the foreground.
+    val activeWidgetItems = (if (widgetsEditing) widgetDraft else widgetStore.saved)
+        .filter { it.page == activePage }
     val visualizerState = rememberVisualizerState(
-        enabled = (if (widgetsEditing) widgetDraft else widgetStore.saved)
-            .any { it.type == WidgetType.VISUALIZER },
+        enabled = activeWidgetItems.any { it.type == WidgetType.VISUALIZER },
     )
     // Collapsing keeps edit mode (and the sheet's tab/scroll state) alive; only
     // the panel itself slides away, leaving a small pill that reopens it. A drag
@@ -544,7 +572,7 @@ fun NoriLauncherRoot(
         settingsOpen = false
         wallpaperManagerOpen = false
         widgetDraft = widgetStore.saved
-        selectedWidgetId = widgetDraft.firstOrNull()?.id
+        selectedWidgetId = widgetDraft.firstOrNull { it.page == activePage }?.id
         widgetSheetCollapsed = false
         widgetsEditing = true
     }
@@ -567,7 +595,11 @@ fun NoriLauncherRoot(
     }
 
     fun addWidget(type: WidgetType) {
-        val position = nextFreePosition(type, widgetDraft) ?: return
+        val position = nextFreePosition(
+            type,
+            widgetDraft.filter { it.page == activePage },
+            activePage,
+        ) ?: return
         val item = WidgetItem(
             type = type,
             column = position.first,
@@ -575,6 +607,7 @@ fun NoriLauncherRoot(
             width = type.defaultWidth,
             height = type.defaultHeight,
             shape = type.defaultShape,
+            page = activePage,
         )
         widgetDraft = widgetDraft + item
         selectedWidgetId = item.id
@@ -587,7 +620,11 @@ fun NoriLauncherRoot(
     var pendingExternalWidget by remember { mutableStateOf<PendingExternalWidget?>(null) }
 
     fun placeExternalWidget(pending: PendingExternalWidget) {
-        val position = nextFreePosition(WidgetType.EXTERNAL, widgetDraft)
+        val position = nextFreePosition(
+            WidgetType.EXTERNAL,
+            widgetDraft.filter { it.page == activePage },
+            activePage,
+        )
         if (position == null) {
             appWidgetHost.deleteAppWidgetId(pending.appWidgetId)
             pendingExternalWidget = null
@@ -601,6 +638,7 @@ fun NoriLauncherRoot(
             height = WidgetType.EXTERNAL.defaultHeight,
             shape = WidgetType.EXTERNAL.defaultShape,
             appWidgetId = pending.appWidgetId,
+            page = activePage,
         )
         widgetDraft = widgetDraft + item
         selectedWidgetId = item.id
@@ -686,28 +724,29 @@ fun NoriLauncherRoot(
         widgetDraft = widgetDraft.map { if (it.id == next.id) next else it }
 
         // A widget growing or moving over home icons nudges those icons into
-        // the next free cell instead of letting them sit underneath it.
-        val blocked = widgetDraft.flatMap { w ->
+        // the next free cell instead of letting them sit underneath it. Only
+        // the widget's own page is affected; other pages are left untouched.
+        val blocked = widgetDraft.filter { it.page == next.page }.flatMap { w ->
             (0 until w.width).flatMap { dx ->
                 (0 until w.height).map { dy -> (w.column + dx) to (w.row + dy) }
             }
         }.toSet()
-        val icons = homeIconStore.saved.toMutableList()
+        val pageIcons = homeIconStore.saved.filter { it.page == next.page }.toMutableList()
         var movedAny = false
-        icons.forEachIndexed { index, icon ->
+        pageIcons.forEachIndexed { index, icon ->
             val covered = (0 until icon.width).any { dx ->
                 (0 until icon.height).any { dy ->
                     (icon.column + dx) to (icon.row + dy) in blocked
                 }
             }
             if (!covered) return@forEachIndexed
-            val others = icons.filter { it.id != icon.id }
+            val others = pageIcons.filter { it.id != icon.id }
             var placed = false
             for (row in 0..HOME_ICON_ROWS - icon.height) {
                 for (col in 0..HOME_ICON_COLUMNS - icon.width) {
                     val candidate = icon.copy(column = col, row = row)
                     if (fits(candidate, others, blocked)) {
-                        icons[index] = candidate
+                        pageIcons[index] = candidate
                         movedAny = true
                         placed = true
                         break
@@ -716,12 +755,17 @@ fun NoriLauncherRoot(
                 if (placed) break
             }
         }
-        if (movedAny) homeIconStore.save(icons)
+        if (movedAny) {
+            val movedById = pageIcons.associateBy { it.id }
+            homeIconStore.save(homeIconStore.saved.map { movedById[it.id] ?: it })
+        }
     }
 
     fun removeWidget(id: String) {
         widgetDraft = widgetDraft.filter { it.id != id }
-        if (selectedWidgetId == id) selectedWidgetId = widgetDraft.firstOrNull()?.id
+        if (selectedWidgetId == id) {
+            selectedWidgetId = widgetDraft.firstOrNull { it.page == activePage }?.id
+        }
     }
     var shortcutEditorId by remember { mutableStateOf<String?>(null) }
     var shortcutEditorPackages by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -744,6 +788,10 @@ fun NoriLauncherRoot(
     fun returnToHome() {
         if (dockEditing) cancelDockEdit()
         if (widgetsEditing) cancelWidgets()
+        activePage = 0
+        scope.launch { pageOffset.snapTo(0f) }
+        widgetBounds.value = emptyList()
+        homeIconBounds.value = emptyList()
         shortcutEditorId = null
         systemWidgetPickerOpen = false
         pendingExternalWidget = null
@@ -759,6 +807,29 @@ fun NoriLauncherRoot(
         forceDrawerFocus = false
         drawerController.close()
         controller.close()
+    }
+
+    fun addHomePage() {
+        val current = normalizeHomePageCount(settingsStore.saved.homePageCount)
+        if (current >= MAX_HOME_PAGES) {
+            Toast.makeText(context, "Maximum $MAX_HOME_PAGES home pages", Toast.LENGTH_SHORT).show()
+            return
+        }
+        settingsStore.save(settingsStore.saved.copy(homePageCount = current + 1))
+    }
+
+    fun removeLastHomePage() {
+        val current = normalizeHomePageCount(settingsStore.saved.homePageCount)
+        if (current <= MIN_HOME_PAGES) return
+        val last = current - 1
+        val lastHasItems = homeIconStore.saved.any { it.page == last } ||
+            widgetStore.saved.any { it.page == last }
+        if (lastHasItems) {
+            Toast.makeText(context, "Move items off the last page first", Toast.LENGTH_SHORT).show()
+            return
+        }
+        settingsStore.save(settingsStore.saved.copy(homePageCount = last))
+        activePage = normalizeHomePage(activePage, last)
     }
 
     fun completeOnboarding() {
@@ -1066,6 +1137,7 @@ fun NoriLauncherRoot(
         }
     }
 
+    val screenWidthPx = context.resources.displayMetrics.widthPixels.toFloat()
     val screenHeightPx = context.resources.displayMetrics.heightPixels.toFloat()
 
     LaunchedEffect(settings.dockVisible) {
@@ -1208,12 +1280,17 @@ fun NoriLauncherRoot(
                                     var moved = false
                                     var longPressFired = false
                                     var dragging = false
+                                    var pageDragging = false
+                                    var pageStart = activePage
+                                    var pageSnapJob: kotlinx.coroutines.Job? = null
+                                    var lastDx = 0f
                                     var totalDrag = 0f
                                     var currentProgress = 0f
                                     var peakProgress = 0f
                                     var lastY = down.position.y
                                     var lastTime = down.uptimeMillis
                                     var velocity = 0f
+                                    val pageCommitPx = screenWidthPx * 0.16f
 
                                     val longPressJob = launch {
                                         delay(ViewConfiguration.getLongPressTimeout().toLong())
@@ -1241,9 +1318,42 @@ fun NoriLauncherRoot(
                                         val y = change.position.y
                                         val dy = y - lastY
                                         val totalDy = y - down.position.y
-                                        val totalDx = abs(x - down.position.x)
+                                        val dx = change.position.x - down.position.x
+                                        val absDx = abs(dx)
+                                        lastDx = dx
 
-                                        if (!moved && abs(totalDy) > touchSlop && abs(totalDy) > totalDx) {
+                                        // Horizontal drags on empty home space own the
+                                        // gesture. They must cancel the belt long-press
+                                        // before it fires and must never scrub the drawer.
+                                        if (!pageDragging && !moved && absDx > touchSlop &&
+                                            absDx > abs(totalDy)
+                                        ) {
+                                            moved = true
+                                            longPressJob.cancel()
+                                            pageDragging = settings.homePageCount > MIN_HOME_PAGES &&
+                                                controller.phase == BeltPhase.CLOSED &&
+                                                drawerController.phase == DrawerPhase.CLOSED &&
+                                                depthStage == DepthStage.IDLE
+                                            if (pageDragging) pageStart = activePage
+                                        }
+
+                                        if (pageDragging) {
+                                            pageSnapJob?.cancel()
+                                            pageSnapJob = launch {
+                                                pageOffset.snapTo(
+                                                    (pageStart - dx / screenWidthPx).coerceIn(
+                                                        0f,
+                                                        (settings.homePageCount - 1).toFloat(),
+                                                    ),
+                                                )
+                                            }
+                                            change.consume()
+                                            lastY = y
+                                            if (!change.pressed) break
+                                            continue
+                                        }
+
+                                        if (!moved && abs(totalDy) > touchSlop && abs(totalDy) > absDx) {
                                             moved = true
                                             longPressJob.cancel()
                                             // Swipe down from empty home area => expand notifications
@@ -1292,6 +1402,28 @@ fun NoriLauncherRoot(
                                     }
 
                                     longPressJob.cancel()
+                                    if (pageDragging) {
+                                        val target = resolveHomePageSwipe(
+                                            totalDx = lastDx,
+                                            thresholdPx = pageCommitPx,
+                                            startPage = pageStart,
+                                            pageCount = settings.homePageCount,
+                                        )
+                                        widgetBounds.value = emptyList()
+                                        homeIconBounds.value = emptyList()
+                                        pageSnapJob?.cancel()
+                                        if (target != null) {
+                                            activePage = target
+                                        } else {
+                                            launch {
+                                                pageOffset.animateTo(
+                                                    pageStart.toFloat(),
+                                                    spring(stiffness = Spring.StiffnessMediumLow),
+                                                )
+                                            }
+                                        }
+                                        continue
+                                    }
                                     if (notificationExpanded) continue
                                     if (!moved && !longPressFired && !dragging &&
                                         down.position.y >= screenHeightPx * 0.78f
@@ -1351,130 +1483,149 @@ fun NoriLauncherRoot(
                     alpha = (1f - 0.38f * t) * (1f - e) * (1f - depthElementsHidden)
                 },
         ) {
-            WidgetLayer(
-                items = if (widgetsEditing) widgetDraft else widgetStore.saved,
-                apps = apps,
-                dockPackages = activeDockSettings.packages,
-                hazeState = hazeState,
-                host = appWidgetHost,
-                palette = palette,
-                accent = accent,
-                visualizer = visualizerState,
-                iconPack = settings.iconPack,
-                iconRadius = settings.iconCornerRadius,
-                packPackage = settings.iconPackPackage,
-                editing = widgetsEditing,
-                selectedId = selectedWidgetId,
-                onSelect = { selectedWidgetId = it },
-                onRemove = { removeWidget(it) },
-                onChange = { updateWidget(it) },
-                onBounds = { widgetBounds.value = it },
-                onDragActive = { active -> if (active) widgetSheetCollapsed = true },
-                onOpenSearch = {
-                    forceDrawerFocus = true
-                    drawerController.open()
-                },
-                onSwipeUp = {
-                    if (controller.phase == BeltPhase.CLOSED && depthStage == DepthStage.IDLE &&
-                        !dockEditing && !widgetsEditing && !settingsOpen && !wallpaperManagerOpen &&
-                        !marketplaceOpen &&
-                        (drawerController.phase == DrawerPhase.CLOSED ||
-                            drawerController.phase == DrawerPhase.CLOSING)
-                    ) {
-                        drawerController.open()
-                    }
-                },
-                depthCutout = depthCutoutUri,
-                depthCutoutAlpha = { 1f - depthElementsHidden },
-                modifier = Modifier.fillMaxSize(),
-            )
-
-            val blockedIconCells = widgetStore.saved.flatMap { w2 ->
-                (0 until w2.width).flatMap { dx ->
-                    (0 until w2.height).map { dy -> (w2.column + dx) to (w2.row + dy) }
-                }
-            }.toSet()
-
-            fun moveHomeIcon(id: String, newCol: Int, newRow: Int) {
-                val current = homeIconStore.saved
-                val target = current.firstOrNull { it.id == id } ?: return
-                val moved = target.copy(column = newCol, row = newRow).clamped()
-
-                if (target.width == 1 && target.height == 1) {
-                    val others = current.filter { it.id != id }
-                    val onto = others.firstOrNull { other ->
-                        moved.column >= other.column && moved.column < other.column + other.width &&
-                            moved.row >= other.row && moved.row < other.row + other.height
-                    }
-                    if (onto != null && onto.width == 1 && onto.height == 1) {
-                        val newList = current.filter { it.id != id && it.id != onto.id }.toMutableList()
-                        val folderPkgs = if (onto.isFolder) {
-                            onto.folderPackages.toMutableList()
-                        } else {
-                            mutableListOf<String>().apply {
-                                if (onto.packageName.isNotBlank()) add(onto.packageName)
-                            }
-                        }
-                        if (target.packageName.isNotBlank()) folderPkgs.add(target.packageName)
-                        if (target.isFolder) folderPkgs.addAll(target.folderPackages)
-                        newList.add(
-                            onto.copy(
-                                packageName = "",
-                                isFolder = true,
-                                folderName = if (onto.isFolder) onto.folderName else "Folder",
-                                folderPackages = folderPkgs.distinct(),
-                            ),
-                        )
-                        homeIconStore.save(newList)
-                        return
-                    }
-                }
-                if (fits(moved, current.filter { it.id != id }, blockedIconCells)) {
-                    homeIconStore.save(current.map { if (it.id == id) moved else it })
-                }
-            }
-
-            HomeIconLayer(
-                items = homeIconStore.saved,
-                apps = apps,
-                iconPack = settings.iconPack,
-                iconRadius = settings.iconCornerRadius,
-                packPackage = settings.iconPackPackage,
-                iconSizeDp = settings.homeIconSize,
-                enabled = settings.homeIconsEnabled,
-                hazeState = hazeState,
-                onBounds = { homeIconBounds.value = it },
-                onRemove = { id -> homeIconStore.save(homeIconStore.saved.filterNot { it.id == id }) },
-                onResize = { id, w, h ->
-                    val current = homeIconStore.saved
-                    val target = current.firstOrNull { it.id == id } ?: return@HomeIconLayer
-                    val resized = target.copy(width = w.coerceIn(1, HOME_ICON_MAX_SPAN), height = h.coerceIn(1, HOME_ICON_MAX_SPAN)).clamped()
-                    val blocked = widgetStore.saved.flatMap { w2 ->
-                        (0 until w2.width).flatMap { dx -> (0 until w2.height).map { dy -> (w2.column + dx) to (w2.row + dy) } }
-                    }.toSet()
-                    if (fits(resized, current.filter { it.id != id }, blocked)) {
-                        homeIconStore.save(current.map { if (it.id == id) resized else it })
-                    }
-                },
-                onMoveEnd = { id, newCol, newRow ->
-                    moveHomeIcon(id, newCol, newRow)
-                },
-                onOpenFolder = { id, rect -> openFolderId = id; openFolderRect = rect },
-                blockedCells = blockedIconCells,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .statusBarsPadding()
-                    .padding(horizontal = 12.dp),
-            )
-
-            // Silhouette frost over icons/widgets while the belt is open.
-            // Alpha is read in the layer so no composable enters/leaves per frame.
+            // Only home contents slide. The wallpaper, haze source and dock
+            // stay fixed, matching a standard launcher page switch.
             Box(
                 Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = controller.progress.value * 0.05f }
-                    .background(Color.White),
-            )
+                    .graphicsLayer {
+                        translationX = -pageOffset.value * screenWidthPx
+                    },
+            ) {
+                key(activePage) {
+                    WidgetLayer(
+                        items = activeWidgetItems,
+                        apps = apps,
+                        dockPackages = activeDockSettings.packages,
+                        hazeState = hazeState,
+                        host = appWidgetHost,
+                        palette = palette,
+                        accent = accent,
+                        visualizer = visualizerState,
+                        iconPack = settings.iconPack,
+                        iconRadius = settings.iconCornerRadius,
+                        packPackage = settings.iconPackPackage,
+                        editing = widgetsEditing,
+                        selectedId = selectedWidgetId,
+                        onSelect = { selectedWidgetId = it },
+                        onRemove = { removeWidget(it) },
+                        onChange = { updateWidget(it) },
+                        onBounds = { widgetBounds.value = it },
+                        onDragActive = { active -> if (active) widgetSheetCollapsed = true },
+                        onOpenSearch = {
+                            forceDrawerFocus = true
+                            drawerController.open()
+                        },
+                        onSwipeUp = {
+                            if (controller.phase == BeltPhase.CLOSED && depthStage == DepthStage.IDLE &&
+                                !dockEditing && !widgetsEditing && !settingsOpen && !wallpaperManagerOpen &&
+                                !marketplaceOpen &&
+                                (drawerController.phase == DrawerPhase.CLOSED ||
+                                    drawerController.phase == DrawerPhase.CLOSING)
+                            ) {
+                                drawerController.open()
+                            }
+                        },
+                        depthCutout = depthCutoutUri,
+                        depthCutoutAlpha = { 1f - depthElementsHidden },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+
+                val blockedIconCells = activeWidgetItems.flatMap { w2 ->
+                    (0 until w2.width).flatMap { dx ->
+                        (0 until w2.height).map { dy -> (w2.column + dx) to (w2.row + dy) }
+                    }
+                }.toSet()
+                val currentHomeIcons = homeIconStore.saved.filter { it.page == activePage }
+
+                fun saveActivePageIcons(pageItems: List<HomeIconItem>) {
+                    homeIconStore.save(
+                        homeIconStore.saved.filterNot { it.page == activePage } + pageItems,
+                    )
+                }
+
+                fun moveHomeIcon(id: String, newCol: Int, newRow: Int) {
+                    val target = currentHomeIcons.firstOrNull { it.id == id } ?: return
+                    val moved = target.copy(column = newCol, row = newRow).clamped()
+
+                    if (target.width == 1 && target.height == 1) {
+                        val others = currentHomeIcons.filter { it.id != id }
+                        val onto = others.firstOrNull { other ->
+                            moved.column >= other.column && moved.column < other.column + other.width &&
+                                moved.row >= other.row && moved.row < other.row + other.height
+                        }
+                        if (onto != null && onto.width == 1 && onto.height == 1) {
+                            val newList = currentHomeIcons.filter { it.id != id && it.id != onto.id }.toMutableList()
+                            val folderPkgs = if (onto.isFolder) {
+                                onto.folderPackages.toMutableList()
+                            } else {
+                                mutableListOf<String>().apply {
+                                    if (onto.packageName.isNotBlank()) add(onto.packageName)
+                                }
+                            }
+                            if (target.packageName.isNotBlank()) folderPkgs.add(target.packageName)
+                            if (target.isFolder) folderPkgs.addAll(target.folderPackages)
+                            newList.add(
+                                onto.copy(
+                                    packageName = "",
+                                    isFolder = true,
+                                    folderName = if (onto.isFolder) onto.folderName else "Folder",
+                                    folderPackages = folderPkgs.distinct(),
+                                ),
+                            )
+                            saveActivePageIcons(newList)
+                            return
+                        }
+                    }
+                    if (fits(moved, currentHomeIcons.filter { it.id != id }, blockedIconCells)) {
+                        saveActivePageIcons(currentHomeIcons.map { if (it.id == id) moved else it })
+                    }
+                }
+
+                key(activePage) {
+                    HomeIconLayer(
+                        items = currentHomeIcons,
+                        apps = apps,
+                        iconPack = settings.iconPack,
+                        iconRadius = settings.iconCornerRadius,
+                        packPackage = settings.iconPackPackage,
+                        iconSizeDp = settings.homeIconSize,
+                        enabled = settings.homeIconsEnabled,
+                        hazeState = hazeState,
+                        onBounds = { homeIconBounds.value = it },
+                        onRemove = { id -> saveActivePageIcons(currentHomeIcons.filterNot { it.id == id }) },
+                        onResize = { id, w, h ->
+                            val target = currentHomeIcons.firstOrNull { it.id == id } ?: return@HomeIconLayer
+                            val resized = target.copy(width = w.coerceIn(1, HOME_ICON_MAX_SPAN), height = h.coerceIn(1, HOME_ICON_MAX_SPAN)).clamped()
+                            val blocked = activeWidgetItems.flatMap { w2 ->
+                                (0 until w2.width).flatMap { dx -> (0 until w2.height).map { dy -> (w2.column + dx) to (w2.row + dy) } }
+                            }.toSet()
+                            if (fits(resized, currentHomeIcons.filter { it.id != id }, blocked)) {
+                                saveActivePageIcons(currentHomeIcons.map { if (it.id == id) resized else it })
+                            }
+                        },
+                        onMoveEnd = { id, newCol, newRow ->
+                            moveHomeIcon(id, newCol, newRow)
+                        },
+                        onOpenFolder = { id, rect -> openFolderId = id; openFolderRect = rect },
+                        blockedCells = blockedIconCells,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .statusBarsPadding()
+                            .padding(horizontal = 12.dp),
+                    )
+                }
+
+                // Silhouette frost over icons/widgets while the belt is open.
+                // Alpha is read in the layer so no composable enters/leaves per frame.
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = controller.progress.value * 0.05f }
+                        .background(Color.White),
+                )
+            }
 
             if (settings.dockVisible) {
                 Box(
@@ -1497,6 +1648,23 @@ fun NoriLauncherRoot(
                         onEditRequest = { beginDockEdit() },
                     )
                 }
+            }
+
+            if (settings.homePageCount > MIN_HOME_PAGES &&
+                controller.phase == BeltPhase.CLOSED && depthStage == DepthStage.IDLE &&
+                !dockEditing && !widgetsEditing && !settingsOpen && !wallpaperManagerOpen &&
+                !marketplaceOpen && !hiddenAppsOpen && !systemWidgetPickerOpen &&
+                openFolderId == null && onboardingStep == null && !awaitingDefaultRole
+            ) {
+                HomePageIndicator(
+                    pageCount = settings.homePageCount,
+                    activePage = activePage,
+                    accent = accent,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(bottom = if (settings.dockVisible) 118.dp else 16.dp),
+                )
             }
         }
 
@@ -1713,12 +1881,26 @@ fun NoriLauncherRoot(
                 hideHiddenAppsEverywhere = settings.hideHiddenAppsEverywhere,
                 onAddToHome = { pkg ->
                     val current = homeIconStore.saved
-                    if (current.any { it.packageName == pkg && !it.isFolder }) return@AppDrawer
-                    val blocked = widgetStore.saved.flatMap { w ->
+                    if (current.any {
+                            it.page == activePage && it.packageName == pkg && !it.isFolder
+                        }
+                    ) return@AppDrawer
+                    val blocked = widgetStore.saved.filter { it.page == activePage }.flatMap { w ->
                         (0 until w.width).flatMap { dx -> (0 until w.height).map { dy -> (w.column + dx) to (w.row + dy) } }
                     }.toSet()
-                    val pos = nextFreeIconPosition(current, blocked) ?: return@AppDrawer
-                    homeIconStore.save(current + HomeIconItem(packageName = pkg, column = pos.first, row = pos.second))
+                    val pos = nextFreeIconPosition(
+                        current.filter { it.page == activePage },
+                        blocked,
+                        activePage,
+                    ) ?: return@AppDrawer
+                    homeIconStore.save(
+                        current + HomeIconItem(
+                            packageName = pkg,
+                            column = pos.first,
+                            row = pos.second,
+                            page = activePage,
+                        ),
+                    )
                 },
                 onAddToDock = { pkg ->
                     val current = dockStore.saved
@@ -1796,7 +1978,7 @@ fun NoriLauncherRoot(
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 WidgetEditorSheet(
-                    items = widgetDraft,
+                    items = activeWidgetItems,
                     selectedId = selectedWidgetId,
                     apps = apps,
                     iconPack = settings.iconPack,
@@ -2038,6 +2220,11 @@ fun NoriLauncherRoot(
                 onHomeIconsToggle = {
                     settingsStore.save(settingsStore.saved.copy(homeIconsEnabled = !settings.homeIconsEnabled))
                 },
+                onAddHomePage = { addHomePage() },
+                onRemoveLastPage = { removeLastHomePage() },
+                canRemoveLastPage = settings.homePageCount > MIN_HOME_PAGES &&
+                    homeIconStore.saved.none { it.page == settings.homePageCount - 1 } &&
+                    widgetStore.saved.none { it.page == settings.homePageCount - 1 },
                 onSwipeDownNotificationsToggle = {
                     settingsStore.save(settingsStore.saved.copy(swipeDownNotifications = !settings.swipeDownNotifications))
                 },
@@ -2255,5 +2442,41 @@ fun NoriLauncherRoot(
             color = rippleColor,
             modifier = Modifier.fillMaxSize(),
         )
+    }
+}
+
+@Composable
+private fun HomePageIndicator(
+    pageCount: Int,
+    activePage: Int,
+    accent: Color,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier,
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        repeat(pageCount) { index ->
+            key(index) {
+                val dotWidth by animateDpAsState(
+                    targetValue = if (index == activePage) 16.dp else 6.dp,
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    label = "home-page-dot-width",
+                )
+                val dotAlpha by animateFloatAsState(
+                    targetValue = if (index == activePage) 0.82f else 0.32f,
+                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    label = "home-page-dot-alpha",
+                )
+                Box(
+                    Modifier
+                        .padding(horizontal = 2.dp)
+                        .size(width = dotWidth, height = 6.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(accent.copy(alpha = dotAlpha)),
+                )
+            }
+        }
     }
 }

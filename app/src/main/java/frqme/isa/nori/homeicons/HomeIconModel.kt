@@ -26,15 +26,19 @@ data class HomeIconItem(
     val isFolder: Boolean = false,
     val folderName: String = "Folder",
     val folderPackages: List<String> = emptyList(),
+    /** Home page index. Missing values in old saved layouts load as 0. */
+    val page: Int = 0,
 )
 
 fun HomeIconItem.clamped(): HomeIconItem = copy(
     width = width.coerceIn(1, HOME_ICON_MAX_SPAN).coerceAtMost(HOME_ICON_COLUMNS - column).coerceAtLeast(1),
     height = height.coerceIn(1, HOME_ICON_MAX_SPAN).coerceAtMost(HOME_ICON_ROWS - row).coerceAtLeast(1),
+    page = normalizeHomePage(page),
 )
 
 internal fun overlaps(a: HomeIconItem, b: HomeIconItem): Boolean =
-    a.column < b.column + b.width &&
+    a.page == b.page &&
+        a.column < b.column + b.width &&
         a.column + a.width > b.column &&
         a.row < b.row + b.height &&
         a.row + a.height > b.row
@@ -54,10 +58,12 @@ internal fun fits(item: HomeIconItem, others: List<HomeIconItem>, blocked: Set<P
 fun nextFreeIconPosition(
     items: List<HomeIconItem>,
     blocked: Set<Pair<Int, Int>> = emptySet(),
+    page: Int = 0,
 ): Pair<Int, Int>? {
+    val targetPage = normalizeHomePage(page)
     for (row in 0 until HOME_ICON_ROWS) {
         for (column in 0 until HOME_ICON_COLUMNS) {
-            val probe = HomeIconItem(packageName = "", column = column, row = row)
+            val probe = HomeIconItem(packageName = "", column = column, row = row, page = targetPage)
             if (fits(probe, items, blocked)) return column to row
         }
     }
@@ -92,6 +98,7 @@ class HomeIconStore(context: Context) {
                     isFolder = isFolder,
                     folderName = obj.optString("folderName", "Folder"),
                     folderPackages = folderPkgs,
+                    page = obj.optInt("page", 0),
                 ).clamped()
             }
         }.getOrDefault(emptyList())
@@ -109,6 +116,7 @@ class HomeIconStore(context: Context) {
                 .put("width", item.width)
                 .put("height", item.height)
                 .put("isFolder", item.isFolder)
+                .put("page", item.page)
             if (item.isFolder) {
                 obj.put("folderName", item.folderName)
                 obj.put("folderPackages", JSONArray(item.folderPackages))

@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import frqme.isa.nori.belt.TiltDirection
+import frqme.isa.nori.homeicons.normalizeHomePageCount
 
 /** Icon treatments: the normal system icon or Android-style themed icons. */
 enum class IconPackStyle(
@@ -51,6 +52,8 @@ data class LauncherSettings(
     val activeWallpaperId: String = "wall-1",
     val hiddenWallpaperIds: Set<String> = emptySet(),
     val homeIconsEnabled: Boolean = false,
+    /** Number of home pages. Old installs keep their single page. */
+    val homePageCount: Int = 1,
     /** Default home icon size in dp (used for home screen icons). */
     val homeIconSize: Float = 48f,
     val swipeDownNotifications: Boolean = true,
@@ -107,6 +110,7 @@ class LauncherSettingsStore(context: Context) {
                 ?.toSet()
                 ?: emptySet(),
             homeIconsEnabled = prefs.getBoolean("homeIconsEnabled", false),
+            homePageCount = normalizeHomePageCount(prefs.getInt("homePageCount", 1)),
             homeIconSize = prefs.getFloat("homeIconSize", 48f).coerceIn(28f, 80f),
             swipeDownNotifications = prefs.getBoolean("swipeDownNotifications", true),
             drawerStyle = drawerStyle,
@@ -136,6 +140,7 @@ class LauncherSettingsStore(context: Context) {
             .putString("activeWallpaperId", settings.activeWallpaperId)
             .putString("hiddenWallpaperIds", settings.hiddenWallpaperIds.joinToString(","))
             .putBoolean("homeIconsEnabled", settings.homeIconsEnabled)
+            .putInt("homePageCount", normalizeHomePageCount(settings.homePageCount))
             .putFloat("homeIconSize", settings.homeIconSize.coerceIn(28f, 80f))
             .putBoolean("swipeDownNotifications", settings.swipeDownNotifications)
             .putString("drawerStyle", settings.drawerStyle.name)

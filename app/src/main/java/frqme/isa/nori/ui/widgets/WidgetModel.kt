@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import org.json.JSONArray
 import org.json.JSONObject
+import frqme.isa.nori.homeicons.normalizeHomePage
 import java.util.UUID
 
 /** Home-screen grid. Widgets occupy whole cells and snap when moved. */
@@ -108,6 +109,8 @@ data class WidgetItem(
     val showAccentBorder: Boolean = true,
     /** EXTERNAL widget only: AppWidgetHost id allocated for this instance. */
     val appWidgetId: Int = -1,
+    /** Home page index. Missing values in old saved layouts load as 0. */
+    val page: Int = 0,
 )
 
 fun WidgetItem.clamped(): WidgetItem {
@@ -121,11 +124,13 @@ fun WidgetItem.clamped(): WidgetItem {
         cornerRadius = cornerRadius.coerceIn(0f, 40f),
         clockScale = clockScale.coerceIn(0.6f, 1.8f),
         clockBlur = clockBlur.coerceIn(6f, 30f),
+        page = normalizeHomePage(page),
     )
 }
 
 internal fun overlaps(a: WidgetItem, b: WidgetItem): Boolean =
-    a.column < b.column + b.width &&
+    a.page == b.page &&
+        a.column < b.column + b.width &&
         a.column + a.width > b.column &&
         a.row < b.row + b.height &&
         a.row + a.height > b.row
@@ -137,12 +142,24 @@ internal fun fits(item: WidgetItem, others: List<WidgetItem>): Boolean =
         others.none { it.id != item.id && overlaps(it, item) }
 
 /** First free slot for a new widget, scanning top-left to bottom-right. */
-fun nextFreePosition(type: WidgetType, items: List<WidgetItem>): Pair<Int, Int>? {
+fun nextFreePosition(
+    type: WidgetType,
+    items: List<WidgetItem>,
+    page: Int = 0,
+): Pair<Int, Int>? {
     val w = type.defaultWidth.coerceIn(type.minWidth, WIDGET_COLUMNS)
     val h = type.defaultHeight.coerceIn(type.minHeight, MAX_WIDGET_HEIGHT)
+    val targetPage = normalizeHomePage(page)
     for (row in 0..WIDGET_ROWS - h) {
         for (column in 0..WIDGET_COLUMNS - w) {
-            val probe = WidgetItem(type = type, column = column, row = row, width = w, height = h)
+            val probe = WidgetItem(
+                type = type,
+                column = column,
+                row = row,
+                width = w,
+                height = h,
+                page = targetPage,
+            )
             if (fits(probe, items)) return column to row
         }
     }
@@ -226,6 +243,7 @@ class WidgetSettingsStore(context: Context) {
                     }.getOrDefault(SearchMode.APPS),
                     showAccentBorder = obj.optBoolean("showAccentBorder", true),
                     appWidgetId = obj.optInt("appWidgetId", -1),
+                    page = obj.optInt("page", 0),
                 ).clamped().takeIf { it.type != WidgetType.EXTERNAL || it.appWidgetId >= 0 }
             }
         }.getOrDefault(DEFAULT_WIDGETS)
@@ -261,7 +279,8 @@ class WidgetSettingsStore(context: Context) {
                     .put("visualizerBackground", item.visualizerBackground.name)
                     .put("searchMode", item.searchMode.name)
                     .put("showAccentBorder", item.showAccentBorder)
-                    .put("appWidgetId", item.appWidgetId),
+                    .put("appWidgetId", item.appWidgetId)
+                    .put("page", item.page),
             )
         }
         prefs.edit().putString("items", array.toString()).apply()

@@ -6,6 +6,7 @@ import frqme.isa.nori.belt.TiltDirection
 import frqme.isa.nori.homeicons.HomeIconItem
 import frqme.isa.nori.homeicons.HomeIconStore
 import frqme.isa.nori.homeicons.clamped
+import frqme.isa.nori.homeicons.normalizeHomePageCount
 import frqme.isa.nori.ui.home.DockSettings
 import frqme.isa.nori.ui.home.DockSettingsStore
 import frqme.isa.nori.ui.widgets.ClockTheme
@@ -38,6 +39,14 @@ import java.util.zip.ZipOutputStream
  * marketplace downloads and marketplace uploads all round-trip through here.
  */
 object RiceArchive {
+    /** Old archives have no page keys, so they resolve to a single page. */
+    private fun highestPage(json: String): Int = runCatching {
+        val array = JSONArray(json)
+        (0 until array.length()).maxOf { index ->
+            array.optJSONObject(index)?.optInt("page", 0) ?: 0
+        }
+    }.getOrDefault(0)
+
     /** Serialize the current launcher state into a .nori ZIP in memory. */
     fun export(
         context: Context,
@@ -59,6 +68,7 @@ object RiceArchive {
             ls.put("activeWallpaperId", settings.activeWallpaperId)
             ls.put("hiddenWallpaperIds", JSONArray(settings.hiddenWallpaperIds.toList()))
             ls.put("homeIconsEnabled", settings.homeIconsEnabled)
+            ls.put("homePageCount", normalizeHomePageCount(settings.homePageCount))
             ls.put("homeIconSize", settings.homeIconSize.toDouble())
             ls.put("swipeDownNotifications", settings.swipeDownNotifications)
             ls.put("drawerStyle", settings.drawerStyle.name)
@@ -142,9 +152,20 @@ object RiceArchive {
             val raw = riceJsonStr ?: return@withContext
             val rice = JSONObject(raw)
             val installedPackages = installedLauncherPackages(context)
+            val homeIconsRaw = rice.optString("homeIconsJson", "[]")
+            val widgetsRaw = rice.optString("widgetsJson", "[]")
 
             if (rice.has("launcherSettings")) {
                 val ls = rice.getJSONObject("launcherSettings")
+                // If an archive predates the page-count key, infer it from any
+                // page-tagged items so no imported page is silently hidden.
+                val importedPageCount = normalizeHomePageCount(
+                    maxOf(
+                        if (ls.has("homePageCount")) ls.optInt("homePageCount", 1) else 1,
+                        highestPage(homeIconsRaw) + 1,
+                        highestPage(widgetsRaw) + 1,
+                    ),
+                )
                 val newSettings = settingsStore.saved.copy(
                     beltSide = runCatching {
                         TiltDirection.valueOf(ls.optString("beltSide", "RIGHT"))
@@ -161,6 +182,7 @@ object RiceArchive {
                         (0 until arr.length()).map { arr.getString(it) }.toSet()
                     }.getOrDefault(emptySet()),
                     homeIconsEnabled = ls.optBoolean("homeIconsEnabled", false),
+                    homePageCount = importedPageCount,
                     homeIconSize = ls.optDouble("homeIconSize", 48.0).toFloat(),
                     swipeDownNotifications = ls.optBoolean("swipeDownNotifications", true),
                     drawerStyle = runCatching {
@@ -198,7 +220,7 @@ object RiceArchive {
 
             if (rice.has("homeIconsJson")) {
                 runCatching {
-                    val arr = JSONArray(rice.optString("homeIconsJson", "[]"))
+                    val arr = JSONArray(homeIconsRaw)
                     val items = (0 until arr.length()).mapNotNull { i ->
                         val obj = arr.optJSONObject(i) ?: return@mapNotNull null
                         val isFolder = obj.optBoolean("isFolder", false)
@@ -217,6 +239,7 @@ object RiceArchive {
                             isFolder = isFolder,
                             folderName = obj.optString("folderName", "Folder"),
                             folderPackages = folderPkgs,
+                            page = obj.optInt("page", 0),
                         ).clamped()
                     }
                     homeIconStore.save(sanitizeImportedIcons(items, installedPackages))
@@ -244,7 +267,7 @@ object RiceArchive {
 
             if (rice.has("widgetsJson")) {
                 runCatching {
-                    val arr = JSONArray(rice.optString("widgetsJson", "[]"))
+                    val arr = JSONArray(widgetsRaw)
                     val items = (0 until arr.length()).mapNotNull { i ->
                         val obj = arr.optJSONObject(i) ?: return@mapNotNull null
                         val type = runCatching {
@@ -293,6 +316,7 @@ object RiceArchive {
                             }.getOrDefault(SearchMode.APPS),
                             showAccentBorder = obj.optBoolean("showAccentBorder", true),
                             appWidgetId = obj.optInt("appWidgetId", -1),
+                            page = obj.optInt("page", 0),
                         ).clamped().takeIf {
                             it.type != WidgetType.EXTERNAL || it.appWidgetId >= 0
                         }
