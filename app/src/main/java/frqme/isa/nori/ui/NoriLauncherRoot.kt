@@ -1,6 +1,8 @@
 package frqme.isa.nori.ui
 
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import android.app.Activity
 import android.app.PendingIntent
 import android.appwidget.AppWidgetHost
@@ -1165,6 +1167,12 @@ fun NoriLauncherRoot(
                         // Shorter travel than 0.6 screens: a normal half-screen
                         // pull now clearly commits while still tracking 1:1.
                         val dragSpanPx = screenHeightPx * 0.42f
+                        // Android owns the bottom system-gesture strip. Nori
+                        // must not react there or the recent-apps swipe also
+                        // opens the drawer.
+                        val gestureBottomInsetPx = ViewCompat.getRootWindowInsets(view)
+                            ?.getInsets(WindowInsetsCompat.Type.systemGestures())?.bottom ?: 0
+                        val gestureFloorY = screenHeightPx - gestureBottomInsetPx
                         coroutineScope {
                             awaitPointerEventScope {
                                 // Stay alive for every gesture. Returning from this
@@ -1184,6 +1192,10 @@ fun NoriLauncherRoot(
                                     // from also opening the drawer.
                                     val x = down.position.x.toInt()
                                     val y = down.position.y.toInt()
+                                    // System gesture navigation owns the bar at
+                                    // the bottom. Swiping it up is Android's
+                                    // recent-apps gesture, not Nori's drawer.
+                                    if (y >= gestureFloorY) continue
                                     // Widgets own their taps and edit gestures;
                                     // home long-press/drawer must not fire on top.
                                     if (dockBounds.value?.contains(x, y) == true ||
