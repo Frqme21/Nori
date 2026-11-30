@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -106,7 +107,7 @@ internal fun SearchWidget(
                         )
                         Spacer(Modifier.width(9.dp))
                         Text(
-                            text = "Search apps...",
+                            text = stringResource(R.string.search_widget_hint),
                             color = Color.White.copy(alpha = 0.62f),
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Light,
@@ -149,7 +150,7 @@ internal fun SearchWidget(
                                     modifier = Modifier.size(30.dp),
                                 ) {
                                     Text(
-                                        text = "G",
+                                        text = stringResource(R.string.search_widget_google_glyph),
                                         style = TextStyle(
                                             brush = Brush.linearGradient(
                                                 listOf(
@@ -175,7 +176,7 @@ internal fun SearchWidget(
                                         .fillMaxHeight(),
                                 ) {
                                     Text(
-                                        text = "Search Google",
+                                        text = stringResource(R.string.search_widget_google),
                                         color = Color.White.copy(alpha = 0.48f),
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Light,

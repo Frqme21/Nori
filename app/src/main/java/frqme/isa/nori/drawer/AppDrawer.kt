@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -86,6 +87,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
+import frqme.isa.nori.R
 import frqme.isa.nori.settings.DrawerStyle
 import frqme.isa.nori.settings.IconPackStyle
 import frqme.isa.nori.ui.glass.NoriGlassCard
@@ -577,7 +579,11 @@ private fun GridContent(
                 }
                 if (apps.isEmpty() && math == null) {
                     Text(
-                        text = if (query.isBlank()) "No apps in this category" else "No matches",
+                        text = if (query.isBlank()) {
+                            stringResource(R.string.drawer_no_apps_in_category)
+                        } else {
+                            stringResource(R.string.drawer_no_matches)
+                        },
                         color = Color.White.copy(alpha = 0.5f),
                         fontSize = 13.sp,
                         modifier = Modifier.align(Alignment.Center),
@@ -754,7 +760,7 @@ private fun BentoContent(
                     }
                     if (apps.isEmpty() && math == null) {
                         Text(
-                            text = "No matches",
+                            text = stringResource(R.string.drawer_no_matches),
                             color = Color.White.copy(alpha = 0.5f),
                             fontSize = 13.sp,
                             modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -790,10 +796,10 @@ private fun CategoryHeader(
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(text = "←  All", color = accent, fontSize = 12.sp)
+            Text(text = stringResource(R.string.drawer_all), color = accent, fontSize = 12.sp)
             Spacer(Modifier.weight(1f))
             Text(
-                text = "${category.label} · $count",
+                text = stringResource(R.string.drawer_category_format, category.label, count),
                 color = Color.White.copy(alpha = 0.84f),
                 fontSize = 13.sp,
             )
@@ -991,7 +997,7 @@ private fun BentoAppSlot(
                 )
             }
         } else {
-            Text(text = "·", color = accent.copy(alpha = 0.4f), fontSize = 18.sp)
+            Text(text = stringResource(R.string.drawer_all), color = accent.copy(alpha = 0.4f), fontSize = 18.sp)
         }
     }
 }
@@ -1062,7 +1068,7 @@ private fun SpotlightContent(
                     Spacer(Modifier.height(8.dp))
                     if (apps.isEmpty() && math == null) {
                         Text(
-                            text = "No matches",
+                            text = stringResource(R.string.drawer_no_matches),
                             color = Color.White.copy(alpha = 0.5f),
                             fontSize = 13.sp,
                             modifier = Modifier.padding(12.dp),
@@ -1153,7 +1159,7 @@ private fun SpotlightRow(
             )
         }
         Text(
-            text = "↵",
+            text = stringResource(R.string.drawer_enter_key),
             color = accent.copy(alpha = 0.7f),
             fontSize = 14.sp,
         )
@@ -1207,7 +1213,7 @@ private fun DrawerSearchField(
                         inner()
                         if (query.isEmpty()) {
                             Text(
-                                text = "Search apps or do math",
+                                text = stringResource(R.string.drawer_search_hint),
                                 color = Color.White.copy(alpha = 0.48f),
                                 fontSize = 16.sp,
                             )
@@ -1216,7 +1222,7 @@ private fun DrawerSearchField(
                     if (math != null) {
                         Spacer(Modifier.size(8.dp))
                         Text(
-                            text = "= ${math.value}",
+                            text = stringResource(R.string.drawer_math_result, math.value),
                             color = accent,
                             fontSize = 14.sp,
                             maxLines = 1,
@@ -1225,7 +1231,7 @@ private fun DrawerSearchField(
                     if (query.isNotEmpty()) {
                         Spacer(Modifier.size(8.dp))
                         Text(
-                            text = "×",
+                            text = stringResource(R.string.drawer_clear),
                             color = Color.White.copy(alpha = 0.5f),
                             fontSize = 20.sp,
                             modifier = Modifier.clickable(enabled = enabled) { onQueryChange("") },
@@ -1275,14 +1281,14 @@ private fun MathCard(
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                text = "= ${math.value}",
+                text = stringResource(R.string.drawer_math_result, math.value),
                 color = Color.White,
                 fontSize = 24.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = if (copied) "Copied" else "Tap to copy",
+                text = if (copied) stringResource(R.string.drawer_math_copied) else stringResource(R.string.drawer_math_tap_to_copy),
                 color = accent.copy(alpha = 0.8f),
                 fontSize = 10.sp,
             )

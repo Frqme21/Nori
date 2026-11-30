@@ -69,6 +69,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -235,13 +236,13 @@ fun ThemeMarketplaceScreen(
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = "Theme Marketplace",
+                            text = stringResource(R.string.marketplace_title),
                             color = Color.White,
                             fontSize = 26.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "Community rice configs",
+                            text = stringResource(R.string.marketplace_subtitle),
                             color = Color.White.copy(alpha = 0.48f),
                             fontSize = 12.sp,
                         )
@@ -273,7 +274,7 @@ fun ThemeMarketplaceScreen(
                             Box(Modifier.weight(1f)) {
                                 if (query.text.isEmpty()) {
                                     Text(
-                                        text = "Search rices, descriptions, @users",
+                                        text = stringResource(R.string.marketplace_search_hint),
                                         color = Color.White.copy(alpha = 0.38f),
                                         fontSize = 13.sp,
                                     )
@@ -294,7 +295,7 @@ fun ThemeMarketplaceScreen(
                                 Spacer(Modifier.width(8.dp))
                                 Icon(
                                     Icons.Rounded.Close,
-                                    contentDescription = "Clear search",
+                                    contentDescription = stringResource(R.string.marketplace_clear_search),
                                     tint = Color.White.copy(alpha = 0.5f),
                                     modifier = Modifier
                                         .size(18.dp)
@@ -308,7 +309,7 @@ fun ThemeMarketplaceScreen(
                         FilterChip(
                             selected = sort == ThemeSort.LATEST,
                             onClick = { sort = ThemeSort.LATEST },
-                            label = { Text("Latest", fontSize = 12.sp) },
+                            label = { Text(stringResource(R.string.marketplace_tab_latest), fontSize = 12.sp) },
                             colors = FilterChipDefaults.filterChipColors(
                                 containerColor = Color.White.copy(alpha = 0.07f),
                                 labelColor = Color.White.copy(alpha = 0.68f),
@@ -319,7 +320,7 @@ fun ThemeMarketplaceScreen(
                         FilterChip(
                             selected = sort == ThemeSort.POPULAR,
                             onClick = { sort = ThemeSort.POPULAR },
-                            label = { Text("Popular", fontSize = 12.sp) },
+                            label = { Text(stringResource(R.string.marketplace_tab_popular), fontSize = 12.sp) },
                             colors = FilterChipDefaults.filterChipColors(
                                 containerColor = Color.White.copy(alpha = 0.07f),
                                 labelColor = Color.White.copy(alpha = 0.68f),
@@ -390,7 +391,7 @@ fun ThemeMarketplaceScreen(
                                                 containerColor = accent.copy(alpha = 0.2f),
                                                 contentColor = Color.White,
                                             ),
-                                        ) { Text("Retry") }
+                                        ) { Text(stringResource(R.string.marketplace_retry)) }
                                     }
                                 }
                             }
@@ -403,9 +404,9 @@ fun ThemeMarketplaceScreen(
                                 ) {
                                     Text(
                                         text = if (query.text.isBlank()) {
-                                            "No rices published yet"
+                                            stringResource(R.string.marketplace_no_rices)
                                         } else {
-                                            "No rices match \"${query.text}\""
+                                            stringResource(R.string.marketplace_no_rices_search, query.text)
                                         },
                                         color = Color.White.copy(alpha = 0.55f),
                                         fontSize = 13.sp,
@@ -441,7 +442,7 @@ fun ThemeMarketplaceScreen(
                },
                 text = {
                     Text(
-                        text = if (auth == null) "Upload Rice" else "Manage Rices",
+                        text = if (auth == null) stringResource(R.string.marketplace_upload_new) else stringResource(R.string.manage_rices_title),
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -485,14 +486,14 @@ fun ThemeMarketplaceScreen(
                         }
                         Spacer(Modifier.height(14.dp))
                         Text(
-                            text = "Login with GitHub to upload and manage your own rices",
+                            text = stringResource(R.string.marketplace_login_prompt),
                             color = Color.White,
                             fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
-                            text = "No account needed to use or download rices.",
+                            text = stringResource(R.string.marketplace_no_account),
                             color = Color.White.copy(alpha = 0.6f),
                             fontSize = 12.sp,
                         )
@@ -509,7 +510,7 @@ fun ThemeMarketplaceScreen(
                                     contentColor = Color.White.copy(alpha = 0.75f),
                                 ),
                                 shape = RoundedCornerShape(50),
-                            ) { Text("Not now", fontSize = 12.sp) }
+                            ) { Text(stringResource(R.string.marketplace_not_now), fontSize = 12.sp) }
                             Button(
                                 onClick = {
                                     showLogin = false
@@ -523,7 +524,7 @@ fun ThemeMarketplaceScreen(
                                     contentColor = onAccent(accent),
                                 ),
                                 shape = RoundedCornerShape(50),
-                            ) { Text("Sign in with GitHub", fontSize = 12.sp) }
+                            ) { Text(stringResource(R.string.marketplace_sign_in), fontSize = 12.sp) }
                         }
                     }
                 }
@@ -690,7 +691,7 @@ private fun ThemeCard(
                                 modifier = Modifier.size(16.dp),
                             )
                         } else {
-                            Text("Use", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.marketplace_use), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     OutlinedButton(
@@ -706,7 +707,7 @@ private fun ThemeCard(
                             disabledContentColor = Color.White.copy(alpha = 0.4f),
                         ),
                         shape = RoundedCornerShape(50),
-                    ) { Text("Download", fontSize = 13.sp) }
+                    ) { Text(stringResource(R.string.marketplace_download), fontSize = 13.sp) }
                 }
             }
         }
@@ -776,7 +777,7 @@ private fun ThemeDetailScreen(
                 }
                 Spacer(Modifier.width(14.dp))
                 Text(
-                    text = "Rice Details",
+                    text = stringResource(R.string.marketplace_rice_details),
                     color = Color.White,
                     fontSize = 22.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -833,7 +834,7 @@ private fun ThemeDetailScreen(
                             .padding(horizontal = 10.dp, vertical = 5.dp),
                     ) {
                         Text(
-                            text = "@${theme.author}",
+                            text = stringResource(R.string.marketplace_by_author, theme.author),
                             color = Color.White,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium,
@@ -848,7 +849,7 @@ private fun ThemeDetailScreen(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "${theme.downloads} downloads",
+                        text = stringResource(R.string.marketplace_downloads, theme.downloads),
                         color = Color.White.copy(alpha = 0.7f),
                         fontSize = 12.sp,
                     )
@@ -874,7 +875,7 @@ private fun ThemeDetailScreen(
                                 modifier = Modifier.size(18.dp),
                             )
                         } else {
-                            Text("Use", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text(stringResource(R.string.marketplace_use), fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     OutlinedButton(
@@ -890,7 +891,7 @@ private fun ThemeDetailScreen(
                             disabledContentColor = Color.White.copy(alpha = 0.4f),
                         ),
                         shape = RoundedCornerShape(50),
-                    ) { Text("Download", fontSize = 14.sp) }
+                    ) { Text(stringResource(R.string.marketplace_download), fontSize = 14.sp) }
                 }
                 Spacer(Modifier.height(96.dp))
             }

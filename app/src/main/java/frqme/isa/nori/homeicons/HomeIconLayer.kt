@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -370,7 +371,7 @@ fun HomeIconLayer(
                                     onRemove(item.id)
                                 }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
-                        ) { Text("Remove from Home", color = Color.White, fontSize = 11.sp) }
+                        ) { Text(stringResource(R.string.widget_remove), color = Color.White, fontSize = 11.sp) }
                         Box(
                             Modifier
                                 .clickable {
@@ -378,7 +379,7 @@ fun HomeIconLayer(
                                     resizingId = item.id
                                 }
                                 .padding(horizontal = 10.dp, vertical = 6.dp),
-                        ) { Text("Resize", color = Color.White, fontSize = 11.sp) }
+                        ) { Text(stringResource(R.string.widget_shape), color = Color.White, fontSize = 11.sp) }
                     }
                 }
                 if (resizingId == item.id) {
@@ -421,7 +422,7 @@ fun HomeIconLayer(
                     ) {
                         Image(
                             painter = painterResource(R.drawable.ic_widget_resize),
-                            contentDescription = "Resize",
+                            contentDescription = stringResource(R.string.widget_shape),
                             modifier = Modifier.size(16.dp),
                         )
                     }

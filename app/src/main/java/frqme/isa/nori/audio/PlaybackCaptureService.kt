@@ -121,9 +121,9 @@ class PlaybackCaptureService : Service() {
             manager.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_ID,
-                    "Visualizer capture",
+                    getString(R.string.visualizer_channel_name),
                     NotificationManager.IMPORTANCE_LOW,
-                ).apply { description = "Reads system audio while the Visualizer widget is active" },
+                ).apply { description = getString(R.string.visualizer_channel_description) },
             )
         }
         val open = PendingIntent.getActivity(
@@ -134,8 +134,8 @@ class PlaybackCaptureService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_widget_visualizer)
-            .setContentTitle("Visualizer is reading system audio")
-            .setContentText("System audio capture is on for the Nori visualizer")
+            .setContentTitle(getString(R.string.visualizer_notification_title))
+            .setContentText(getString(R.string.toast_audio_capture_on))
             .setOngoing(true)
             .setContentIntent(open)
             .setPriority(NotificationCompat.PRIORITY_LOW)

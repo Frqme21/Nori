@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
@@ -112,13 +113,13 @@ fun BeltRail(
             )
             RailButton(
                 icon = R.drawable.ic_rail_flip,
-                label = "Flip belt side",
+                label = stringResource(R.string.belt_flip_side),
                 tint = accent,
                 onClick = onFlip,
             )
             RailButton(
                 icon = R.drawable.ic_rail_wallpaper,
-                label = "Wallpaper manager",
+                label = stringResource(R.string.belt_wallpaper_manager),
                 tint = Color.White,
                 onClick = onWallpapers,
             )

@@ -39,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -94,7 +95,7 @@ private fun WidgetEditorActions(
                 .border(0.75.dp, Color.White.copy(alpha = 0.2f), RoundedCornerShape(50))
                 .padding(horizontal = 14.dp, vertical = 7.dp),
         ) {
-            Text(text = "Cancel", color = Color.White.copy(alpha = 0.86f), fontSize = 11.sp)
+            Text(text = stringResource(R.string.widget_editor_cancel), color = Color.White.copy(alpha = 0.86f), fontSize = 11.sp)
         }
         Box(
             Modifier
@@ -102,7 +103,7 @@ private fun WidgetEditorActions(
                 .background(Color.White, RoundedCornerShape(50))
                 .padding(horizontal = 16.dp, vertical = 7.dp),
         ) {
-            Text(text = "Save", color = Color(0xFF0F172A), fontSize = 11.sp)
+            Text(text = stringResource(R.string.widget_editor_save), color = Color(0xFF0F172A), fontSize = 11.sp)
         }
     }
 }
@@ -152,9 +153,9 @@ fun WidgetEditorSheet(
         Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 12.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(text = "Widgets", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                    Text(text = stringResource(R.string.widget_editor_title), color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
                     Text(
-                        text = "Drag to move · corner handle to resize",
+                        text = stringResource(R.string.widget_editor_hint),
                         color = Color.White.copy(alpha = 0.48f),
                         fontSize = 10.sp,
                         maxLines = 1,
@@ -184,7 +185,7 @@ fun WidgetEditorSheet(
 
             if (tab == 0) {
                 Text(
-                    text = "Add to home",
+                    text = stringResource(R.string.widget_editor_add_to_home),
                     color = Color.White.copy(alpha = 0.62f),
                     fontSize = 11.sp,
                 )
@@ -229,7 +230,7 @@ fun WidgetEditorSheet(
                             }
                             Spacer(Modifier.height(8.dp))
                             Text(
-                                text = "System Widgets",
+                                text = stringResource(R.string.widget_editor_system_widgets),
                                 color = Color.White.copy(alpha = 0.92f),
                                 fontSize = 11.sp,
                                 maxLines = 2,
@@ -241,7 +242,7 @@ fun WidgetEditorSheet(
                 if (selected == null) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Text(
-                            text = "Tap a widget on the home screen to customize it",
+                            text = stringResource(R.string.widget_editor_tap_to_customize),
                             color = Color.White.copy(alpha = 0.55f),
                             fontSize = 12.sp,
                         )
@@ -273,13 +274,13 @@ fun WidgetEditorSheet(
                                     .clickable { onRemove(selected.id) }
                                     .padding(horizontal = 14.dp, vertical = 7.dp),
                             ) {
-                                Text(text = "Remove", color = Color(0xFFFCA5A5), fontSize = 11.sp)
+                                Text(text = stringResource(R.string.widget_editor_remove), color = Color(0xFFFCA5A5), fontSize = 11.sp)
                             }
                         }
 
                         if (selected.type != WidgetType.EXTERNAL) {
                             Spacer(Modifier.height(12.dp))
-                            Text(text = "Shape", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                            Text(text = stringResource(R.string.widget_editor_shape), color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
                             Spacer(Modifier.height(6.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 val shapes = if (selected.type == WidgetType.SEARCH) {
@@ -299,26 +300,26 @@ fun WidgetEditorSheet(
                         when (selected.type) {
                             WidgetType.MEDIA -> {
                                 Spacer(Modifier.height(12.dp))
-                                Text(text = "Media parts", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                                Text(text = stringResource(R.string.widget_editor_media_parts), color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
                                 Spacer(Modifier.height(4.dp))
-                                ToggleRow("Artwork", selected.showArtwork) {
+                                ToggleRow(stringResource(R.string.widget_editor_artwork), selected.showArtwork) {
                                     onChange(selected.copy(showArtwork = it))
                                 }
-                                ToggleRow("Track info", selected.showMediaInfo) {
+                                ToggleRow(stringResource(R.string.widget_editor_track_info), selected.showMediaInfo) {
                                     onChange(selected.copy(showMediaInfo = it))
                                 }
-                                ToggleRow("Controls", selected.showMediaControls) {
+                                ToggleRow(stringResource(R.string.widget_editor_controls), selected.showMediaControls) {
                                     onChange(selected.copy(showMediaControls = it))
                                 }
                             }
 
                             WidgetType.SHORTCUTS -> {
                                 Spacer(Modifier.height(12.dp))
-                                ToggleRow("App labels", selected.showShortcutLabels) {
+                                ToggleRow(stringResource(R.string.widget_editor_app_labels), selected.showShortcutLabels) {
                                     onChange(selected.copy(showShortcutLabels = it))
                                 }
                                 Spacer(Modifier.height(10.dp))
-                                Text(text = "Shortcut apps", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                                Text(text = stringResource(R.string.widget_editor_shortcut_apps), color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
                                 Spacer(Modifier.height(6.dp))
                                 val count = selected.shortcutPackages.size
                                 Box(
@@ -330,7 +331,11 @@ fun WidgetEditorSheet(
                                         .padding(horizontal = 14.dp, vertical = 8.dp),
                                 ) {
                                     Text(
-                                        text = if (count == 0) "Change apps (using dock)" else "Change apps ($count)",
+                                        text = if (count == 0) {
+                                            stringResource(R.string.widget_editor_change_apps_dock)
+                                        } else {
+                                            stringResource(R.string.widget_editor_change_apps_count, count)
+                                        },
                                         color = Color.White.copy(alpha = 0.9f),
                                         fontSize = 11.sp,
                                     )
@@ -339,7 +344,7 @@ fun WidgetEditorSheet(
 
                             WidgetType.VISUALIZER -> {
                                 Spacer(Modifier.height(12.dp))
-                                Text(text = "Visualizer shape", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                                Text(text = stringResource(R.string.widget_editor_visualizer_shape), color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
                                 Spacer(Modifier.height(6.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     VisualizerShape.entries.forEach { shape ->
@@ -350,7 +355,7 @@ fun WidgetEditorSheet(
                                     }
                                 }
                                 Spacer(Modifier.height(12.dp))
-                                Text(text = "Background", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                                Text(text = stringResource(R.string.widget_editor_background), color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
                                 Spacer(Modifier.height(6.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     VisualizerBackground.entries.forEach { background ->
@@ -362,13 +367,13 @@ fun WidgetEditorSheet(
                                 }
                                 val hint = when {
                                     visualizer == null -> null
-                                    visualizer.projectionActive -> "Capturing system audio"
+                                    visualizer.projectionActive -> stringResource(R.string.visualizer_capturing_audio)
                                     visualizer.status == VisualizerStatus.NO_PERMISSION ->
-                                        "Audio access needed, tap the widget"
+                                        stringResource(R.string.visualizer_no_permission)
                                     visualizer.projectionNeeded ->
-                                        "This device blocks Visualizer(0)"
+                                        stringResource(R.string.visualizer_projection_needed)
                                     visualizer.waveformFallback ->
-                                        "FFT unavailable · using waveform fallback"
+                                        stringResource(R.string.visualizer_waveform_fallback)
                                     else -> null
                                 }
                                 if (hint != null) {
@@ -394,7 +399,7 @@ fun WidgetEditorSheet(
                                             .padding(horizontal = 14.dp, vertical = 8.dp),
                                     ) {
                                         Text(
-                                            text = "Enable system audio capture",
+                                            text = stringResource(R.string.widget_editor_enable_audio_capture),
                                             color = Color.White.copy(alpha = 0.9f),
                                             fontSize = 11.sp,
                                         )
@@ -404,7 +409,7 @@ fun WidgetEditorSheet(
 
                             WidgetType.SEARCH -> {
                                 Spacer(Modifier.height(12.dp))
-                                Text(text = "Search mode", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                                Text(text = stringResource(R.string.widget_editor_search_mode), color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
                                 Spacer(Modifier.height(6.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     SearchMode.entries.forEach { mode ->
@@ -425,7 +430,7 @@ fun WidgetEditorSheet(
                             WidgetType.EXTERNAL -> {
                                 Spacer(Modifier.height(12.dp))
                                 Text(
-                                    text = "Android widget · drag the corner handle to resize",
+                                    text = stringResource(R.string.widget_editor_android_widget_hint),
                                     color = Color.White.copy(alpha = 0.44f),
                                     fontSize = 10.sp,
                                 )
@@ -434,7 +439,7 @@ fun WidgetEditorSheet(
 
                         if (selected.type == WidgetType.CLOCK) {
                             Spacer(Modifier.height(12.dp))
-                            Text(text = "Clock theme", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                            Text(text = stringResource(R.string.widget_editor_clock_theme), color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
                             Spacer(Modifier.height(6.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 ClockTheme.entries.forEach { theme ->
@@ -448,12 +453,12 @@ fun WidgetEditorSheet(
                             Spacer(Modifier.height(10.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(
-                                    text = "Clock size",
+                                    text = stringResource(R.string.widget_editor_clock_size),
                                     color = Color.White.copy(alpha = 0.72f),
                                     fontSize = 11.sp,
                                 )
                                 Text(
-                                    text = "${(selected.clockScale * 100).roundToInt()}%",
+                                    text = stringResource(R.string.widget_editor_clock_percent, (selected.clockScale * 100).roundToInt()),
                                     color = Color.White.copy(alpha = 0.55f),
                                     fontSize = 11.sp,
                                 )
@@ -466,20 +471,20 @@ fun WidgetEditorSheet(
                             )
 
                             Spacer(Modifier.height(10.dp))
-                            Text(text = "Clock parts", color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
+                            Text(text = stringResource(R.string.widget_editor_clock_parts), color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp)
                             Spacer(Modifier.height(4.dp))
-                            ToggleRow("Show time", selected.showTime) {
+                            ToggleRow(stringResource(R.string.widget_editor_show_time), selected.showTime) {
                                 onChange(selected.copy(showTime = it))
                             }
-                            ToggleRow("Show date", selected.showDate) {
+                            ToggleRow(stringResource(R.string.widget_editor_show_date), selected.showDate) {
                                 onChange(selected.copy(showDate = it))
                             }
-                            ToggleRow("Show seconds", selected.showSeconds) {
+                            ToggleRow(stringResource(R.string.widget_editor_show_seconds), selected.showSeconds) {
                                 onChange(selected.copy(showSeconds = it))
                             }
 
                             Spacer(Modifier.height(8.dp))
-                            ToggleRow("Clock glass", selected.clockGlass) {
+                            ToggleRow(stringResource(R.string.widget_editor_clock_glass), selected.clockGlass) {
                                 onChange(selected.copy(clockGlass = it))
                             }
 
@@ -487,12 +492,12 @@ fun WidgetEditorSheet(
                                 Spacer(Modifier.height(8.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                     Text(
-                                        text = "Face blur",
+                                        text = stringResource(R.string.widget_editor_face_blur),
                                         color = Color.White.copy(alpha = 0.72f),
                                         fontSize = 11.sp,
                                     )
                                     Text(
-                                        text = "${selected.clockBlur.roundToInt()} dp",
+                                        text = stringResource(R.string.widget_editor_blur_dp, selected.clockBlur.roundToInt()),
                                         color = Color.White.copy(alpha = 0.55f),
                                         fontSize = 11.sp,
                                     )
@@ -513,12 +518,12 @@ fun WidgetEditorSheet(
                             Spacer(Modifier.height(10.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text(
-                                    text = "Corners",
+                                    text = stringResource(R.string.widget_editor_corners),
                                     color = Color.White.copy(alpha = 0.72f),
                                     fontSize = 11.sp,
                                 )
                                 Text(
-                                    text = "${selected.cornerRadius.roundToInt()} dp",
+                                    text = stringResource(R.string.widget_editor_corner_radius_dp, selected.cornerRadius.roundToInt()),
                                     color = Color.White.copy(alpha = 0.55f),
                                     fontSize = 11.sp,
                                 )

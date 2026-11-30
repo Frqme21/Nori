@@ -42,6 +42,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -143,13 +144,13 @@ fun WallpaperManagerScreen(
                     Spacer(Modifier.width(14.dp))
                     Column {
                         Text(
-                            text = "Wallpapers",
+                            text = stringResource(R.string.wallpaper_title),
                             color = Color.White,
                             fontSize = 28.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "Tap + to add from files",
+                            text = stringResource(R.string.wallpaper_add_hint),
                             color = Color.White.copy(alpha = 0.48f),
                             fontSize = 12.sp,
                         )
@@ -172,7 +173,7 @@ fun WallpaperManagerScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "+ Add wallpaper",
+                            text = stringResource(R.string.wallpaper_add_button),
                             color = Color.White.copy(alpha = 0.9f),
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
@@ -189,7 +190,7 @@ fun WallpaperManagerScreen(
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = "Marketplace",
+                            text = stringResource(R.string.wallpaper_marketplace),
                             color = accent,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
@@ -207,7 +208,7 @@ fun WallpaperManagerScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = "Make depth",
+                                text = stringResource(R.string.wallpaper_make_depth),
                                 color = Color.White.copy(alpha = 0.9f),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
@@ -235,10 +236,10 @@ fun WallpaperManagerScreen(
         if (candidate != null) {
             AlertDialog(
                 onDismissRequest = { deleteCandidate = null },
-                title = { Text(text = "Delete wallpaper?", color = Color.White) },
+                title = { Text(text = stringResource(R.string.wallpaper_delete_confirm_title), color = Color.White) },
                 text = {
                     Text(
-                        text = "This removes the image from Nori. It cannot be undone.",
+                        text = stringResource(R.string.wallpaper_delete_confirm_message),
                         color = Color.White.copy(alpha = 0.72f),
                     )
                 },
@@ -250,7 +251,7 @@ fun WallpaperManagerScreen(
                         },
                         colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFFF8A80)),
                     ) {
-                        Text("Delete")
+                        Text(stringResource(R.string.wallpaper_delete))
                     }
                 },
                 dismissButton = {
@@ -258,7 +259,7 @@ fun WallpaperManagerScreen(
                         onClick = { deleteCandidate = null },
                         colors = ButtonDefaults.textButtonColors(contentColor = Color.White),
                     ) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.wallpaper_cancel))
                     }
                 },
                 containerColor = Color(0xFF111827),
@@ -319,9 +320,9 @@ private fun WallpaperCard(
                 Spacer(Modifier.height(5.dp))
                 Text(
                     text = when {
-                        active -> "Active wallpaper"
-                        hidden -> "Hidden from belt"
-                        else -> "Available in belt"
+                        active -> stringResource(R.string.wallpaper_active)
+                        hidden -> stringResource(R.string.wallpaper_hidden)
+                        else -> stringResource(R.string.wallpaper_available)
                     },
                     color = Color.White.copy(alpha = 0.5f),
                     fontSize = 12.sp,
@@ -333,19 +334,19 @@ private fun WallpaperCard(
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ManagerPill(
-                label = if (active) "Active" else "Use",
+                label = if (active) stringResource(R.string.wallpaper_active_label) else stringResource(R.string.wallpaper_use),
                 filled = !active,
                 modifier = Modifier.weight(1f),
                 onClick = { onSelect(cardPos + Offset(80f, 80f)) },
             )
             ManagerPill(
-                label = if (hidden) "Show" else "Hide",
+                label = if (hidden) stringResource(R.string.wallpaper_show) else stringResource(R.string.wallpaper_hide),
                 filled = false,
                 modifier = Modifier.weight(1f),
                 onClick = onToggleHidden,
             )
             ManagerPill(
-                label = "Delete",
+                label = stringResource(R.string.wallpaper_delete),
                 filled = false,
                 danger = true,
                 modifier = Modifier.weight(1f),

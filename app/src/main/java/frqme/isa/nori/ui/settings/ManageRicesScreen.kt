@@ -61,6 +61,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -176,7 +177,11 @@ fun ManageRicesScreen(
                         riceBytes, screenshotBytes,
                     )
                 }
-                val message = if (target == null) "Rice uploaded" else "Rice updated"
+                val message = if (target == null) {
+                        context.getString(R.string.manage_rices_uploaded)
+                    } else {
+                        context.getString(R.string.manage_rices_updated)
+                    }
                 withContext(Dispatchers.Main) {
                     saving = false
                     sheetOpen = false
@@ -186,7 +191,7 @@ fun ManageRicesScreen(
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     saving = false
-                    onNotify(e.message?.takeIf { it.isNotBlank() } ?: "Upload failed")
+                    onNotify(e.message?.takeIf { it.isNotBlank() } ?: context.getString(R.string.manage_rices_upload_failed))
                 }
             }
         }
@@ -238,13 +243,13 @@ fun ManageRicesScreen(
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "Manage Rices",
+                        text = stringResource(R.string.manage_rices_title),
                         color = Color.White,
                         fontSize = 26.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "@${auth.username}",
+                        text = stringResource(R.string.manage_rices_user, auth.username),
                         color = accent,
                         fontSize = 12.sp,
                     )
@@ -252,13 +257,13 @@ fun ManageRicesScreen(
                 TextButton(
                     onClick = {
                         WorkshopAuthStore.clear(context)
-                        onNotify("Signed out")
+                        onNotify(context.getString(R.string.manage_rices_signed_out))
                         onBack()
                     },
                     colors = ButtonDefaults.textButtonColors(
                         contentColor = Color.White.copy(alpha = 0.65f),
                     ),
-                ) { Text("Sign out", fontSize = 12.sp) }
+                ) { Text(stringResource(R.string.manage_rices_sign_out), fontSize = 12.sp) }
             }
 
             LazyColumn(
@@ -293,7 +298,7 @@ fun ManageRicesScreen(
                                     containerColor = accent.copy(alpha = 0.2f),
                                     contentColor = Color.White,
                                 ),
-                            ) { Text("Retry") }
+                            ) { Text(stringResource(R.string.manage_rices_retry)) }
                         }
                     }
                 }
@@ -304,7 +309,7 @@ fun ManageRicesScreen(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = "No published rices yet. Upload your setup below.",
+                                text = stringResource(R.string.marketplace_no_rices),
                                 color = Color.White.copy(alpha = 0.55f),
                                 fontSize = 13.sp,
                             )
@@ -329,7 +334,7 @@ fun ManageRicesScreen(
                                 maxLines = 1,
                             )
                             Text(
-                                text = theme.description.ifBlank { "No description" },
+                                text = theme.description.ifBlank { stringResource(R.string.manage_rices_no_description) },
                                 color = Color.White.copy(alpha = 0.6f),
                                 fontSize = 11.sp,
                                 maxLines = 2,
@@ -352,7 +357,7 @@ fun ManageRicesScreen(
                                         modifier = Modifier.size(14.dp),
                                     )
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Update", fontSize = 12.sp)
+                                    Text(stringResource(R.string.manage_rices_update), fontSize = 12.sp)
                                 }
                                 OutlinedButton(
                                     onClick = { deleteCandidate = theme },
@@ -372,7 +377,7 @@ fun ManageRicesScreen(
                                         modifier = Modifier.size(14.dp),
                                     )
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Delete", fontSize = 12.sp)
+                                    Text(stringResource(R.string.manage_rices_delete), fontSize = 12.sp)
                                 }
                             }
                         }
@@ -385,7 +390,7 @@ fun ManageRicesScreen(
         ExtendedFloatingActionButton(
             onClick = { openSheet() },
             icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-            text = { Text("Upload New Rice", fontSize = 13.sp, fontWeight = FontWeight.SemiBold) },
+            text = { Text(stringResource(R.string.marketplace_upload_new), fontSize = 13.sp, fontWeight = FontWeight.SemiBold) },
             containerColor = accent,
             contentColor = onAccent(accent),
             modifier = Modifier
@@ -398,10 +403,10 @@ fun ManageRicesScreen(
         if (candidate != null) {
             AlertDialog(
                 onDismissRequest = { deleteCandidate = null },
-                title = { Text("Delete \"${candidate.name}\"?", color = Color.White) },
+                title = { Text(stringResource(R.string.marketplace_delete_confirm, candidate.name), color = Color.White) },
                 text = {
                     Text(
-                        "This removes the rice from the Theme Hub.",
+                        stringResource(R.string.marketplace_delete_confirm_message),
                         color = Color.White.copy(alpha = 0.7f),
                         fontSize = 13.sp,
                     )
@@ -413,17 +418,17 @@ fun ManageRicesScreen(
                             scope.launch(Dispatchers.IO) {
                                 try {
                                     WorkshopApi.deleteTheme(auth.token, candidate.id)
-                                    withContext(Dispatchers.Main) { onNotify("Rice deleted") }
+                                    withContext(Dispatchers.Main) { onNotify(context.getString(R.string.manage_rices_deleted)) }
                                     refresh()
                                 } catch (e: Exception) {
                                     withContext(Dispatchers.Main) {
-                                        onNotify(e.message ?: "Could not delete the rice")
+                                        onNotify(e.message ?: context.getString(R.string.manage_rices_delete_failed))
                                     }
                                 }
                             }
                         },
                         colors = ButtonDefaults.textButtonColors(contentColor = Color(0xFFFF8A80)),
-                    ) { Text("Delete") }
+                    ) { Text(stringResource(R.string.dialog_delete)) }
                 },
                 dismissButton = {
                     TextButton(
@@ -431,7 +436,7 @@ fun ManageRicesScreen(
                         colors = ButtonDefaults.textButtonColors(
                             contentColor = Color.White.copy(alpha = 0.75f),
                         ),
-                    ) { Text("Cancel") }
+                    ) { Text(stringResource(R.string.dialog_cancel)) }
                 },
             )
         }
@@ -450,13 +455,13 @@ fun ManageRicesScreen(
                     .padding(horizontal = 20.dp, vertical = 8.dp),
             ) {
                 Text(
-                    text = if (editing == null) "Upload New Rice" else "Update Rice",
+                    text = if (editing == null) stringResource(R.string.marketplace_upload_new) else stringResource(R.string.manage_rices_update),
                     color = Color.White,
                     fontSize = 19.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "Share a .nori with the community. No login needed to use it.",
+                    text = stringResource(R.string.marketplace_upload_desc),
                     color = Color.White.copy(alpha = 0.55f),
                     fontSize = 11.sp,
                 )
@@ -464,7 +469,7 @@ fun ManageRicesScreen(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Name") },
+                    label = { Text(stringResource(R.string.marketplace_upload_label_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -481,7 +486,7 @@ fun ManageRicesScreen(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("Small description") },
+                    label = { Text(stringResource(R.string.marketplace_upload_label_desc)) },
                     maxLines = 2,
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -512,8 +517,8 @@ fun ManageRicesScreen(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        text = screenshotBytes?.let { "Screenshot selected (${it.size / 1024} KB)" }
-                            ?: "Pick screenshot",
+                        text = screenshotBytes?.let { stringResource(R.string.manage_rices_screenshot_selected, it.size / 1024) }
+                            ?: stringResource(R.string.manage_rices_pick_screenshot),
                         fontSize = 12.sp,
                     )
                 }
@@ -522,7 +527,7 @@ fun ManageRicesScreen(
                     FilterChip(
                         selected = useCurrent,
                         onClick = { useCurrent = true },
-                        label = { Text("Use Current Rice", fontSize = 11.sp) },
+                        label = { Text(stringResource(R.string.marketplace_use_current), fontSize = 11.sp) },
                         colors = FilterChipDefaults.filterChipColors(
                             containerColor = Color.White.copy(alpha = 0.07f),
                             labelColor = Color.White.copy(alpha = 0.7f),
@@ -538,8 +543,8 @@ fun ManageRicesScreen(
                         },
                         label = {
                             Text(
-                                text = noriUri?.lastPathSegment?.let { "File: $it" }
-                                    ?: "Select .nori File",
+                                text = noriUri?.lastPathSegment?.let { stringResource(R.string.manage_rices_file_selected, it) }
+                                    ?: stringResource(R.string.manage_rices_select_nori_file),
                                 fontSize = 11.sp,
                                 maxLines = 1,
                             )

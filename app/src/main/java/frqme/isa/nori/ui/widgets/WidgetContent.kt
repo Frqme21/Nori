@@ -45,6 +45,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -409,7 +410,7 @@ private fun MediaWidget(
                         if (artwork != null) {
                             Image(
                                 bitmap = artwork,
-                                contentDescription = "Album art",
+                                contentDescription = stringResource(R.string.widget_album_art),
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),
                             )
@@ -444,7 +445,7 @@ private fun MediaWidget(
                 if (item.showMediaInfo) {
                     Column(Modifier.align(Alignment.CenterVertically)) {
                         Text(
-                            text = now.title,
+                            text = now.title.ifBlank { stringResource(R.string.now_playing_nothing) },
                             color = Color.White,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium,
@@ -452,7 +453,7 @@ private fun MediaWidget(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = now.artist,
+                            text = now.artist.ifBlank { stringResource(R.string.now_playing_start_music) },
                             color = Color.White.copy(alpha = 0.6f),
                             fontSize = 10.sp,
                             maxLines = 1,
@@ -460,7 +461,7 @@ private fun MediaWidget(
                         )
                         if (!now.hasAccess) {
                             Text(
-                                text = "Enable live info",
+                                text = stringResource(R.string.widget_content_enable_live_info),
                                 color = Color(0xFFA7F3D0),
                                 fontSize = 9.sp,
                                 modifier = Modifier.clickable { openNotificationAccess(context) },
@@ -476,17 +477,17 @@ private fun MediaWidget(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    MediaButton(R.drawable.ic_widget_prev, "Previous") {
+                    MediaButton(R.drawable.ic_widget_prev, stringResource(R.string.media_prev)) {
                         mediaControl(context, now.controller, MediaAction.PREVIOUS)
                     }
                     MediaButton(
                         if (now.playing) R.drawable.ic_widget_pause else R.drawable.ic_widget_play,
-                        if (now.playing) "Pause" else "Play",
+                        if (now.playing) stringResource(R.string.media_pause) else stringResource(R.string.media_play),
                         filled = true,
                     ) {
                         mediaControl(context, now.controller, MediaAction.PLAY_PAUSE)
                     }
-                    MediaButton(R.drawable.ic_widget_next, "Next") {
+                    MediaButton(R.drawable.ic_widget_next, stringResource(R.string.media_next)) {
                         mediaControl(context, now.controller, MediaAction.NEXT)
                     }
                 }

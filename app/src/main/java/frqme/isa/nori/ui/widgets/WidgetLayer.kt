@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -600,7 +601,7 @@ private fun WidgetCell(
                         .clickable { onRemove(item.id) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(text = "−", color = Color.White, fontSize = 15.sp)
+                    Text(text = stringResource(R.string.widget_delete), color = Color.White, fontSize = 15.sp)
                 }
 
                 Box(
@@ -680,7 +681,7 @@ private fun WidgetCell(
                 ) {
                     Image(
                         painter = painterResource(R.drawable.ic_widget_resize),
-                        contentDescription = "Resize widget",
+                        contentDescription = stringResource(R.string.widget_shape),
                         colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(Color(0xFF0F172A)),
                         modifier = Modifier.size(15.dp),
                     )

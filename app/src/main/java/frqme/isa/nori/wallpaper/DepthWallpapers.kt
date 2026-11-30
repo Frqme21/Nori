@@ -3,6 +3,7 @@ package frqme.isa.nori.wallpaper
 import android.content.Context
 import android.graphics.Bitmap
 import android.net.Uri
+import frqme.isa.nori.R
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
@@ -38,7 +39,7 @@ object DepthWallpapers {
                 if (!isInside(directory, background) || !isInside(directory, cutout)) return@runCatching null
                 WallpaperPreset(
                     id = id,
-                    name = json.optString("name").ifBlank { "Depth wallpaper" },
+                    name = json.optString("name").ifBlank { context.getString(R.string.depth_wallpaper_default_name) },
                     source = WallpaperSource.DepthImage(
                         backgroundUri = Uri.fromFile(background),
                         cutoutUri = Uri.fromFile(cutout),

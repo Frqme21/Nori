@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -120,13 +121,13 @@ fun HiddenAppsScreen(
                     Spacer(Modifier.width(14.dp))
                     Column {
                         Text(
-                            text = "Hidden Apps",
+                            text = stringResource(R.string.hidden_apps_title),
                             color = Color.White,
                             fontSize = 26.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "${hiddenPackages.size} hidden · hidden from drawer & categories",
+                            text = stringResource(R.string.hidden_apps_count, hiddenPackages.size),
                             color = Color.White.copy(alpha = 0.48f),
                             fontSize = 11.sp,
                         )
@@ -146,7 +147,7 @@ fun HiddenAppsScreen(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(
-                                text = "Hide everywhere",
+                                text = stringResource(R.string.hidden_apps_hide_everywhere),
                                 color = Color.White.copy(alpha = 0.92f),
                                 fontSize = 14.sp,
                             )
@@ -186,7 +187,7 @@ fun HiddenAppsScreen(
                         decorationBox = { inner ->
                             if (query.isBlank()) {
                                 Text(
-                                    text = "Search installed apps",
+                                    text = stringResource(R.string.hidden_apps_search),
                                     color = Color.White.copy(alpha = 0.38f),
                                     fontSize = 12.sp,
                                 )

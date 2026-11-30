@@ -43,7 +43,7 @@ object WorkshopApi {
             val id = firstText(obj, "id", "_id", "themeId", "slug") ?: return@mapNotNull null
             WorkshopTheme(
                 id = id,
-                name = firstText(obj, "name", "title", "riceName") ?: "Untitled rice",
+                name = firstText(obj, "name", "title", "riceName") ?: "Untitled rice", // Internal fallback, not user-facing
                 description = firstText(obj, "description", "desc", "subtitle").orEmpty(),
                 author = firstText(
                     obj, "author", "username", "githubUsername", "github", "user",

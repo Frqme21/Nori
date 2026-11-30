@@ -58,9 +58,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
+import frqme.isa.nori.R
 import frqme.isa.nori.settings.WallpaperSwitcherStyle
 import frqme.isa.nori.wallpaper.PaletteExtractor
 import frqme.isa.nori.wallpaper.WallpaperPreview
@@ -541,7 +543,7 @@ private fun TickerCard(
                     .padding(horizontal = 10.dp, vertical = 5.dp),
             ) {
                 Text(
-                    text = "TAP TO APPLY",
+                    text = stringResource(R.string.wallpaper_tap_to_apply),
                     color = Color.White.copy(alpha = 0.86f),
                     fontSize = 9.sp,
                     fontWeight = FontWeight.Bold,
@@ -759,7 +761,7 @@ fun ArcTickerSwitcher(
         }
 
         Text(
-            text = "DRAG THE LINE  ·  TAP THE CENTER TO APPLY",
+            text = stringResource(R.string.wallpaper_drag_line_tap_center),
             color = Color.White.copy(alpha = 0.42f),
             fontSize = 10.sp,
             fontWeight = FontWeight.Medium,
@@ -896,7 +898,7 @@ fun DepthActionChip(
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = "MAKE DEPTH",
+            text = stringResource(R.string.wallpaper_make_depth),
             color = Color(0xFF0B101B),
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,

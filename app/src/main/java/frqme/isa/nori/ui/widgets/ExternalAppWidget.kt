@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.viewinterop.AndroidView
+import frqme.isa.nori.R
 
 /**
  * Hosts a real Android AppWidget inside a Nori grid cell. The size handed to
@@ -38,14 +39,14 @@ internal fun ExternalAppWidget(
                 }.getOrNull()
                 if (info == null) {
                     TextView(ctx).apply {
-                        text = "Widget unavailable"
+                        text = ctx.getString(R.string.widget_unavailable)
                         setTextColor(android.graphics.Color.WHITE)
                         textSize = 12f
                     }
                 } else {
                     runCatching { host.createView(ctx, appWidgetId, info) }.getOrNull()
                         ?: TextView(ctx).apply {
-                            text = "Widget unavailable"
+                            text = ctx.getString(R.string.widget_unavailable)
                             setTextColor(android.graphics.Color.WHITE)
                             textSize = 12f
                         }

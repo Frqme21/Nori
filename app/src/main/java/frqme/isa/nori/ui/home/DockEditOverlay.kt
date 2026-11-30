@@ -44,11 +44,13 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
+import frqme.isa.nori.R
 import frqme.isa.nori.drawer.AppInfo
 import frqme.isa.nori.drawer.FuzzySearch
 import frqme.isa.nori.settings.IconPackStyle
@@ -129,7 +131,7 @@ fun DockEditOverlay(
                     .border(0.75.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(50))
                     .padding(horizontal = 20.dp, vertical = 11.dp),
             ) {
-                Text(text = "Cancel", color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp)
+                Text(text = stringResource(R.string.dock_edit_cancel), color = Color.White.copy(alpha = 0.9f), fontSize = 14.sp)
             }
             Box(
                 modifier = Modifier
@@ -137,7 +139,7 @@ fun DockEditOverlay(
                     .background(Color.White, RoundedCornerShape(50))
                     .padding(horizontal = 24.dp, vertical = 11.dp),
             ) {
-                Text(text = "Save", color = Color(0xFF0F172A), fontSize = 14.sp)
+                Text(text = stringResource(R.string.dock_edit_save), color = Color(0xFF0F172A), fontSize = 14.sp)
             }
         }
 
@@ -196,12 +198,12 @@ fun DockEditOverlay(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text(
-                        text = "Tap an icon to remove · drag to reorder",
+                        text = stringResource(R.string.dock_edit_hint),
                         color = Color.White.copy(alpha = 0.55f),
                         fontSize = 11.sp,
                     )
                     Text(
-                        text = "${resolvedPackages().size} / ${draft.slotCount} slots",
+                        text = stringResource(R.string.dock_edit_slots_format, resolvedPackages().size, draft.slotCount),
                         color = Color.White.copy(alpha = 0.85f),
                         fontSize = 11.sp,
                     )
@@ -251,7 +253,7 @@ fun DockEditOverlay(
                             decorationBox = { inner ->
                                 if (query.isEmpty()) {
                                     Text(
-                                        text = "Search apps",
+                                        text = stringResource(R.string.dock_edit_search_apps),
                                         color = Color.White.copy(alpha = 0.4f),
                                         fontSize = 14.sp,
                                     )
@@ -355,7 +357,7 @@ private fun AppPickerTile(
             )
             if (selected) {
                 Text(
-                    text = "✓",
+                    text = stringResource(R.string.dock_edit_checkmark),
                     color = Color(0xFF34D399),
                     fontSize = 14.sp,
                     modifier = Modifier.align(Alignment.TopEnd),
@@ -386,7 +388,7 @@ private fun CustomizePanel(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         SettingSlider(
-            label = "Dock slots",
+            label = stringResource(R.string.dock_edit_dock_slots),
             valueText = "${draft.slotCount}",
             value = draft.slotCount.toFloat(),
             range = 3f..6f,
@@ -403,7 +405,7 @@ private fun CustomizePanel(
         }
 
         SettingSlider(
-            label = "Glass opacity",
+            label = stringResource(R.string.dock_edit_glass_opacity),
             valueText = "${(draft.opacity * 100).roundToInt()}%",
             value = draft.opacity,
             range = 0.05f..0.4f,
@@ -412,7 +414,7 @@ private fun CustomizePanel(
         ) { value -> onDraftChange(draft.copy(opacity = value)) }
 
         SettingSlider(
-            label = "Backdrop blur",
+            label = stringResource(R.string.dock_edit_backdrop_blur),
             valueText = "${draft.blur.roundToInt()}dp",
             value = draft.blur,
             range = 0f..24f,
@@ -421,7 +423,7 @@ private fun CustomizePanel(
         ) { value -> onDraftChange(draft.copy(blur = value)) }
 
         SettingSlider(
-            label = "Corner radius",
+            label = stringResource(R.string.dock_edit_corner_radius),
             valueText = "${draft.radius.roundToInt()}dp",
             value = draft.radius,
             range = 12f..36f,
@@ -430,7 +432,7 @@ private fun CustomizePanel(
         ) { value -> onDraftChange(draft.copy(radius = value)) }
 
         Text(
-            text = "Wallpaper theme",
+            text = stringResource(R.string.dock_edit_wallpaper_theme),
             color = Color.White.copy(alpha = 0.7f),
             fontSize = 12.sp,
         )

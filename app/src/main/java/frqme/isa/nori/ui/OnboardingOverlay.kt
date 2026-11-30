@@ -42,12 +42,14 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
+import frqme.isa.nori.R
 import frqme.isa.nori.ui.glass.NoriGlassCard
 import kotlin.math.roundToInt
 
@@ -166,7 +168,7 @@ fun OnboardingOverlay(
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {
                         Text(
-                            text = "↓  PRESS & HOLD HERE",
+                            text = stringResource(R.string.onboarding_press_hold_here),
                             color = accent,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
@@ -223,20 +225,20 @@ fun OnboardingOverlay(
                     }
                     Column(Modifier.weight(1f)) {
                         Text(
-                            text = "ONE QUICK GESTURE",
+                            text = stringResource(R.string.onboarding_one_quick_gesture),
                             color = accent.copy(alpha = 0.82f),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                         )
                         Spacer(Modifier.height(3.dp))
                         Text(
-                            text = "Press & hold anywhere",
+                            text = stringResource(R.string.onboarding_press_hold_anywhere),
                             color = Color.White,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "Hold on the home screen to open wallpapers. That's it.",
+                            text = stringResource(R.string.onboarding_hold_for_wallpapers),
                             color = Color.White.copy(alpha = 0.72f),
                             fontSize = 11.sp,
                             lineHeight = 15.sp,
@@ -246,9 +248,9 @@ fun OnboardingOverlay(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                         horizontalAlignment = Alignment.End,
                     ) {
-                        OnboardingButton(label = "Got it", accent = accent, onClick = onNext)
+                        OnboardingButton(label = stringResource(R.string.onboarding_one_quick_gesture), accent = accent, onClick = onNext)
                         Text(
-                            text = "Skip",
+                            text = stringResource(R.string.onboarding_skip),
                             color = Color.White.copy(alpha = 0.54f),
                             fontSize = 11.sp,
                             modifier = Modifier.clickable(onClick = onSkip),
@@ -292,14 +294,14 @@ fun OnboardingOverlay(
                     }
                     Spacer(Modifier.height(14.dp))
                     Text(
-                        text = "Make Nori your home?",
+                        text = stringResource(R.string.onboarding_make_default),
                         color = Color.White,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "Set Nori as the default home app to make every press of Home land here.",
+                        text = stringResource(R.string.onboarding_set_default_desc),
                         color = Color.White.copy(alpha = 0.68f),
                         fontSize = 12.sp,
                         lineHeight = 17.sp,
@@ -319,7 +321,7 @@ fun OnboardingOverlay(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = "Not now",
+                                text = stringResource(R.string.onboarding_not_now),
                                 color = Color.White.copy(alpha = 0.78f),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
@@ -335,7 +337,7 @@ fun OnboardingOverlay(
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = if (isDefaultLauncher) "Active" else "Set as default",
+                                text = if (isDefaultLauncher) stringResource(R.string.settings_set_default_launcher) else stringResource(R.string.settings_set_default_launcher),
                                 color = Color(0xFF0F172A),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,

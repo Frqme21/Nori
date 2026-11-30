@@ -54,9 +54,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
+import frqme.isa.nori.R
 import frqme.isa.nori.drawer.AppInfo
 import frqme.isa.nori.drawer.launchApp
 import frqme.isa.nori.homeicons.HomeIconItem
@@ -189,7 +191,7 @@ fun FolderPopup(
                             inner()
                             if (name.isEmpty()) {
                                 Text(
-                                    text = "Folder",
+                                    text = stringResource(R.string.folder_default_name),
                                     color = Color.White.copy(alpha = 0.4f),
                                     fontSize = 24.sp,
                                     fontWeight = FontWeight.Bold,
@@ -352,7 +354,7 @@ private fun FolderAppCell(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        text = "✓",
+                        text = stringResource(R.string.folder_checkmark),
                         color = Color(0xFF0F172A),
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold,

@@ -37,10 +37,12 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import frqme.isa.nori.R
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.drawable.toBitmap
@@ -136,13 +138,13 @@ internal fun SystemWidgetPickerDialog(
                     .padding(18.dp),
             ) {
                 Text(
-                    text = "System / App Widgets",
+                    text = stringResource(R.string.widget_picker_title),
                     color = Color.White,
                     fontSize = 19.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    text = "Choose a widget from an installed app",
+                    text = stringResource(R.string.widget_picker_subtitle),
                     color = Color.White.copy(alpha = 0.5f),
                     fontSize = 11.sp,
                 )
@@ -160,7 +162,7 @@ internal fun SystemWidgetPickerDialog(
                     decorationBox = { inner ->
                         if (query.isBlank()) {
                             Text(
-                                text = "Search widgets",
+                                text = stringResource(R.string.widget_picker_search),
                                 color = Color.White.copy(alpha = 0.38f),
                                 fontSize = 13.sp,
                             )
@@ -266,7 +268,7 @@ private fun ProviderRow(
                 maxLines = 1,
             )
             Text(
-                text = "${entry.info.minWidth} × ${entry.info.minHeight} dp",
+                text = stringResource(R.string.widget_picker_size_format, entry.info.minWidth, entry.info.minHeight),
                 color = Color.White.copy(alpha = 0.42f),
                 fontSize = 10.sp,
             )

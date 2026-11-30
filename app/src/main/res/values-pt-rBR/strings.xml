@@ -1,0 +1,387 @@
+<resources>
+    <!-- App name -->
+    <string name="app_name">Nori</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_press_hold_here">↓  PRESSIONE E SEGURE AQUI</string>
+    <string name="onboarding_step_1">1</string>
+    <string name="onboarding_one_quick_gesture">UM GESTO RÁPIDO</string>
+    <string name="onboarding_press_hold_anywhere">Pressione e segure em qualquer lugar</string>
+    <string name="onboarding_hold_for_wallpapers">Segure na tela inicial para abrir os papéis de parede. É só isso.</string>
+    <string name="onboarding_skip">Pular</string>
+    <string name="onboarding_step_2">2</string>
+    <string name="onboarding_make_default">Tornar o Nori sua tela inicial?</string>
+    <string name="onboarding_set_default_desc">Defina o Nori como o app de tela inicial padrão para que cada toque no botão Home traga você para cá.</string>
+    <string name="onboarding_not_now">Agora não</string>
+
+    <!-- Home screen / Cube -->
+    <string name="cube_hint">Cubo da área de trabalho · arraste para rotacionar · toque para fechar</string>
+    <string name="cube_page_label">Página %1$d</string>
+
+    <!-- Dock edit -->
+    <string name="dock_edit_cancel">Cancelar</string>
+    <string name="dock_edit_save">Salvar</string>
+    <string name="dock_edit_hint">Toque em um ícone para remover · arraste para reordenar</string>
+    <string name="dock_edit_slots">%1$d / %2$d espaços</string>
+    <string name="dock_edit_search_apps">Buscar apps</string>
+    <string name="dock_edit_wallpaper_theme">Tema do papel de parede</string>
+    <string name="dock_edit_remove">−</string>
+    <string name="dock_edit_add">+</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Configurações</string>
+    <string name="settings_subtitle">Deixe o Nori do seu jeito</string>
+    <string name="settings_drawer_style">Estilo da gaveta</string>
+    <string name="settings_parallax_intensity">Intensidade do parallax</string>
+    <string name="settings_parallax_percent">%1$d%%</string>
+    <string name="settings_icon_pack_builtin">Integrado</string>
+    <string name="settings_icon_pack_installed">Packs instalados</string>
+    <string name="settings_no_icon_packs">Nenhum pack de ícones encontrado neste dispositivo</string>
+    <string name="settings_icon_corner_sharpness">Arredondamento dos ícones</string>
+    <string name="settings_icon_corner_dp">%1$d dp</string>
+    <string name="settings_default_icon_size">Tamanho padrão dos ícones</string>
+    <string name="settings_icon_size_dp">%1$d dp</string>
+    <string name="settings_about">Sobre</string>
+    <string name="settings_about_name">Nori</string>
+    <string name="settings_about_version">Launcher · v0.1.0</string>
+    <string name="settings_set_default_launcher">Definir Nori como Launcher Padrão</string>
+    <string name="settings_wallpaper_switcher">Seletor de papel de parede</string>
+
+    <!-- Hidden apps -->
+    <string name="hidden_apps_title">Apps Ocultos</string>
+    <string name="hidden_apps_count">%1$d ocultos · escondidos da gaveta e categorias</string>
+    <string name="hidden_apps_hide_everywhere">Esconder em todo lugar</string>
+    <string name="hidden_apps_search">Buscar apps instalados</string>
+
+    <!-- Wallpaper manager -->
+    <string name="wallpaper_title">Papéis de Parede</string>
+    <string name="wallpaper_add_hint">Toque em + para adicionar de arquivos</string>
+    <string name="wallpaper_add_button">+ Adicionar papel de parede</string>
+    <string name="wallpaper_marketplace">Marketplace</string>
+    <string name="wallpaper_make_depth">Criar profundidade</string>
+    <string name="wallpaper_delete_confirm_title">Excluir papel de parede?</string>
+    <string name="wallpaper_delete_confirm_message">Isso remove a imagem do Nori. Não pode ser desfeito.</string>
+    <string name="wallpaper_delete">Excluir</string>
+    <string name="wallpaper_cancel">Cancelar</string>
+
+    <!-- Theme marketplace -->
+    <string name="marketplace_title">Marketplace de Temas</string>
+    <string name="marketplace_subtitle">Configs de rice da comunidade</string>
+    <string name="marketplace_search_hint">Buscar rices, descrições, @usuários</string>
+    <string name="marketplace_tab_latest">Mais recentes</string>
+    <string name="marketplace_tab_popular">Populares</string>
+    <string name="marketplace_login_prompt">Entre com o GitHub para enviar e gerenciar seus próprios rices</string>
+    <string name="marketplace_no_account">Não precisa de conta para usar ou baixar rices.</string>
+    <string name="marketplace_not_now">Agora não</string>
+    <string name="marketplace_sign_in">Entrar com GitHub</string>
+    <string name="marketplace_retry">Tentar novamente</string>
+    <string name="marketplace_rice_details">Detalhes do Rice</string>
+    <string name="marketplace_use">Usar</string>
+    <string name="marketplace_download">Baixar</string>
+    <string name="marketplace_downloads">%1$d downloads</string>
+    <string name="marketplace_by_author">@%1$s</string>
+    <string name="marketplace_no_rices">Nenhum rice publicado ainda. Envie o seu abaixo.</string>
+    <string name="marketplace_upload_new">Enviar Novo Rice</string>
+    <string name="marketplace_delete_confirm">Excluir "%1$s"?</string>
+    <string name="marketplace_delete">Excluir</string>
+    <string name="marketplace_cancel">Cancelar</string>
+    <string name="marketplace_upload_desc">Compartilhe um .nori com a comunidade. Não precisa de login para usar.</string>
+    <string name="marketplace_upload_label_name">Nome</string>
+    <string name="marketplace_upload_label_desc">Pequena descrição</string>
+    <string name="marketplace_use_current">Usar Rice Atual</string>
+
+    <!-- Manage rices -->
+    <string name="manage_rices_title">Gerenciar Rices</string>
+    <string name="manage_rices_user">@%1$s</string>
+    <string name="manage_rices_sign_out">Sair</string>
+    <string name="manage_rices_update">Atualizar</string>
+    <string name="manage_rices_delete">Excluir</string>
+
+    <!-- Drawer / App drawer -->
+    <string name="drawer_all">←  Todos</string>
+    <string name="drawer_category_format">%1$s · %2$d</string>
+    <string name="drawer_no_matches">Nenhum resultado</string>
+    <string name="drawer_search_hint">Buscar apps ou fazer contas</string>
+    <string name="drawer_math_result">= %1$s</string>
+    <string name="drawer_math_clear">×</string>
+    <string name="drawer_enter_key">↵</string>
+    <string name="drawer_uninstall">Desinstalar</string>
+    <string name="drawer_copied">Copiado</string>
+    <string name="drawer_tap_to_copy">Toque para copiar</string>
+    <string name="drawer_folder_default">Pasta</string>
+
+    <!-- Categories -->
+    <string name="category_social">Social</string>
+    <string name="category_utilities">Utilitários</string>
+    <string name="category_media">Mídia</string>
+    <string name="category_productivity">Produtividade</string>
+    <string name="category_games">Jogos</string>
+    <string name="category_tools">Ferramentas</string>
+
+    <!-- Belt rail -->
+    <string name="belt_settings">Configurações</string>
+    <string name="belt_widgets">Widgets</string>
+
+    <!-- Wallpaper switcher layouts -->
+    <string name="wallpaper_switch_tap_apply">TOQUE PARA APLICAR</string>
+    <string name="wallpaper_switch_drag_line">ARRASTE A LINHA  ·  TOQUE NO CENTRO PARA APLICAR</string>
+    <string name="wallpaper_switch_make_depth">CRIAR PROFUNDIDADE</string>
+
+    <!-- Folder popup -->
+    <string name="folder_default_name">Pasta</string>
+    <string name="folder_checkmark">✓</string>
+
+    <!-- Widgets -->
+    <string name="widget_edit_cancel">Cancelar</string>
+    <string name="widget_edit_save">Salvar</string>
+    <string name="widget_editor_title">Widgets</string>
+    <string name="widget_editor_hint">Arraste para mover · alça no canto para redimensionar</string>
+    <string name="widget_add_to_home">Adicionar à tela inicial</string>
+    <string name="widget_remove">Remover</string>
+    <string name="widget_shape">Formato</string>
+    <string name="widget_media_parts">Partes de mídia</string>
+    <string name="widget_shortcut_apps">Apps de atalho</string>
+    <string name="widget_visualizer_shape">Formato do visualizador</string>
+    <string name="widget_background">Fundo</string>
+    <string name="widget_enable_audio_capture">Ativar captura de áudio do sistema</string>
+    <string name="widget_search_mode">Modo de busca</string>
+    <string name="widget_android_widget_hint">Widget do Android · arraste a alça no canto para redimensionar</string>
+    <string name="widget_clock_theme">Tema do relógio</string>
+    <string name="widget_clock_size">Tamanho do relógio</string>
+    <string name="widget_clock_size_percent">%1$d%%</string>
+    <string name="widget_clock_parts">Partes do relógio</string>
+    <string name="widget_face_blur">Desfoque do mostrador</string>
+    <string name="widget_face_blur_dp">%1$d dp</string>
+    <string name="widget_corners">Cantos</string>
+    <string name="widget_corners_dp">%1$d dp</string>
+    <string name="widget_edit_live_info">Ativar informações ao vivo</string>
+    <string name="widget_unavailable">Widget indisponível</string>
+    <string name="widget_delete">−</string>
+
+    <!-- System widget picker -->
+    <string name="system_widgets_title">Widgets do Sistema / de Apps</string>
+    <string name="system_widgets_hint">Escolha um widget de um app instalado</string>
+    <string name="system_widgets_search">Buscar widgets</string>
+    <string name="system_widgets_size">%1$d × %2$d dp</string>
+
+    <!-- Search widget -->
+    <string name="search_hint">Buscar apps…</string>
+    <string name="search_google_key">G</string>
+    <string name="search_google_label">Buscar no Google</string>
+
+    <!-- Drawer style enum -->
+    <string name="drawer_style_categories">Categorias</string>
+    <string name="drawer_style_spotlight">Spotlight</string>
+
+    <!-- Wallpaper switcher style enum -->
+    <string name="wallpaper_switcher_belt">Cinta</string>
+    <string name="wallpaper_switcher_orbit_arc">Arco Órbita</string>
+    <string name="wallpaper_switcher_depth_deck">Baralho 3D</string>
+    <string name="wallpaper_switcher_arc_ticker">Ticker em Arco</string>
+
+    <!-- Icon pack enum -->
+    <string name="icon_pack_system">Sistema</string>
+    <string name="icon_pack_themed">Temático</string>
+
+    <!-- Tilt direction enum -->
+    <string name="tilt_right">Direita</string>
+    <string name="tilt_left">Esquerda</string>
+
+    <!-- Dialog buttons -->
+    <string name="dialog_delete">Excluir</string>
+    <string name="dialog_cancel">Cancelar</string>
+    <string name="dialog_retry">Tentar novamente</string>
+    <string name="dialog_save">Salvar</string>
+    <string name="dialog_not_now">Agora não</string>
+
+    <!-- Toast / notifications -->
+    <string name="toast_audio_capture_on">Captura de áudio do sistema está ativada para o visualizador do Nori</string>
+    <string name="marketplace_no_rices_search">No rices match "%1$s"</string>
+    <string name="marketplace_delete_confirm_message">This removes the rice from the Theme Hub.</string>
+    <string name="manage_rices_retry">Retry</string>
+    <string name="belt_edit_widgets">Edit widgets</string>
+    <string name="dock_edit_wallpaper_theme_label">Wallpaper theme</string>
+    <string name="shortcut_editor_title">Shortcuts</string>
+    <string name="shortcut_editor_hint">Tap apps to add/remove (max 4).</string>
+    <string name="shortcut_checkmark">✓</string>
+    <string name="cube_hint_text">Desktop cube · drag to rotate · tap to close</string>
+    <string name="page_label">Page %1$d</string>
+    <string name="toast_add_home_page_first">Add a home page first</string>
+    <string name="toast_max_home_pages">Maximum %1$d home pages</string>
+    <string name="toast_move_items_off_last_page">Move items off the last page first</string>
+    <string name="toast_enable_depth_wallpapers">Enable depth wallpapers in Settings first</string>
+    <string name="toast_depth_works_with_images">Depth works with image wallpapers</string>
+    <string name="toast_depth_saved">Depth wallpaper saved - apply it in the selector</string>
+    <string name="toast_depth_save_failed">Could not save depth wallpaper</string>
+    <string name="toast_wallpaper_hidden">Wallpaper hidden</string>
+    <string name="toast_wallpaper_unhidden">Wallpaper shown</string>
+    <string name="toast_wallpaper_deleted">Wallpaper deleted</string>
+    <string name="toast_wallpaper_delete_failed">Could not delete wallpaper</string>
+    <string name="toast_rice_exported">Rice exported</string>
+    <string name="toast_rice_imported">Rice imported</string>
+    <string name="toast_rice_import_failed">Could not import rice</string>
+    <string name="toast_copied">Copied</string>
+    <string name="toast_choose_image_wallpaper">Choose an image wallpaper first</string>
+    <string name="toast_applied_theme">Applied %1$s</string>
+    <string name="toast_saved_to_downloads">Saved %1$s to Downloads</string>
+    <string name="visualizer_notification_title">Visualizer is reading system audio</string>
+    <string name="drawer_clear">×</string>
+    <string name="drawer_math_tap_to_copy">Tap to copy</string>
+    <string name="drawer_math_copied">Copied</string>
+    <string name="wallpaper_tap_to_apply">TAP TO APPLY</string>
+    <string name="wallpaper_drag_line_tap_center">DRAG THE LINE  ·  TAP THE CENTER TO APPLY</string>
+    <string name="widget_editor_cancel">Cancel</string>
+    <string name="widget_editor_save">Save</string>
+    <string name="widget_editor_add_to_home">Add to home</string>
+    <string name="widget_editor_system_widgets">System Widgets</string>
+    <string name="widget_editor_tap_to_customize">Tap a widget on the home screen to customize it</string>
+    <string name="widget_editor_remove">Remove</string>
+    <string name="widget_editor_shape">Shape</string>
+    <string name="widget_editor_media_parts">Media parts</string>
+    <string name="widget_editor_shortcut_apps">Shortcut apps</string>
+    <string name="widget_editor_visualizer_shape">Visualizer shape</string>
+    <string name="widget_editor_background">Background</string>
+    <string name="widget_editor_enable_audio_capture">Enable system audio capture</string>
+    <string name="widget_editor_search_mode">Search mode</string>
+    <string name="widget_editor_android_widget_hint">Android widget · drag the corner handle to resize</string>
+    <string name="widget_editor_clock_theme">Clock theme</string>
+    <string name="widget_editor_clock_size">Clock size</string>
+    <string name="widget_editor_clock_percent">%1$d%%</string>
+    <string name="widget_editor_clock_parts">Clock parts</string>
+    <string name="widget_editor_face_blur">Face blur</string>
+    <string name="widget_editor_blur_dp">%1$d dp</string>
+    <string name="widget_editor_corners">Corners</string>
+    <string name="widget_editor_corner_radius_dp">%1$d dp</string>
+    <string name="widget_picker_title">System / App Widgets</string>
+    <string name="widget_picker_subtitle">Choose a widget from an installed app</string>
+    <string name="widget_picker_search">Search widgets</string>
+    <string name="widget_picker_size_format">%1$d × %2$d dp</string>
+    <string name="search_widget_hint">Search apps...</string>
+    <string name="search_widget_google_glyph">G</string>
+    <string name="search_widget_google">Search Google</string>
+    <string name="widget_content_enable_live_info">Enable live info</string>
+    <string name="dock_edit_slots_format">%1$d / %2$d slots</string>
+    <string name="dock_edit_checkmark">✓</string>
+    <string name="dock_remove">−</string>
+    <string name="dock_add">+</string>
+    <string name="settings_home_screens">Home screens</string>
+    <string name="settings_add_home_page">Add home page</string>
+    <string name="settings_add_home_page_subtitle">%1$d of %2$d · swipe empty space between pages</string>
+    <string name="settings_remove_last_page">Remove last page</string>
+    <string name="settings_remove_last_page_empty">Empty page %1$d will be removed</string>
+    <string name="settings_remove_last_page_blocked">Move items off the last page first</string>
+    <string name="settings_appearance">Appearance</string>
+    <string name="settings_belt_side">Belt side</string>
+    <string name="settings_belt_side_right">Right · leaning left</string>
+    <string name="settings_belt_side_left">Left · leaning right</string>
+    <string name="settings_drawer_style_spotlight">Floating command palette</string>
+    <string name="settings_drawer_style_categories">Nothing-style category folders</string>
+    <string name="settings_drawer_style_grid">Dense all-apps grid</string>
+    <string name="settings_home_icons">Home icons</string>
+    <string name="settings_icon_pack">Icon pack</string>
+    <string name="settings_depth_wallpapers">Depth wallpapers</string>
+    <string name="settings_enable_depth">Enable depth wallpapers</string>
+    <string name="settings_wallpaper_manager">Wallpaper manager</string>
+    <string name="settings_icon_packs">Icon packs</string>
+    <string name="settings_hidden_apps">Hidden apps</string>
+    <string name="settings_show_dock">Show dock</string>
+    <string name="settings_customize_dock">Customize dock</string>
+    <string name="dock_edit_dock_slots">Dock slots</string>
+    <string name="dock_edit_glass_opacity">Glass opacity</string>
+    <string name="dock_edit_backdrop_blur">Backdrop blur</string>
+    <string name="dock_edit_corner_radius">Corner radius</string>
+    <string name="widget_editor_track_info">Track info</string>
+    <string name="widget_editor_app_labels">App labels</string>
+    <string name="widget_editor_show_time">Show time</string>
+    <string name="widget_editor_show_date">Show date</string>
+    <string name="widget_editor_show_seconds">Show seconds</string>
+    <string name="widget_editor_clock_glass">Clock glass</string>
+    <string name="manage_rices_uploaded">Rice uploaded</string>
+    <string name="manage_rices_updated">Rice updated</string>
+    <string name="manage_rices_upload_failed">Upload failed</string>
+    <string name="manage_rices_signed_out">Signed out</string>
+    <string name="manage_rices_no_description">No description</string>
+    <string name="manage_rices_deleted">Rice deleted</string>
+    <string name="manage_rices_pick_screenshot">Pick screenshot</string>
+    <string name="wallpaper_active">Active wallpaper</string>
+    <string name="drawer_no_apps_in_category">No apps in this category</string>
+    <string name="belt_wallpaper_manager">Wallpaper manager</string>
+    <string name="now_playing_nothing">Nothing playing</string>
+    <string name="now_playing_now_playing">Now playing</string>
+    <string name="widget_album_art">Album art</string>
+    <string name="marketplace_clear_search">Clear search</string>
+    <string name="settings_3d_parallax">3D Parallax Wallpaper</string>
+    <string name="settings_parallax_subtitle_on">Gyroscope depth · %1$d%%</string>
+    <string name="settings_parallax_subtitle_off">Off · sensor asleep</string>
+    <string name="settings_depth_wallpapers_title">Depth wallpapers</string>
+    <string name="settings_depth_wallpapers_subtitle_on">Make depth button in the selector</string>
+    <string name="settings_depth_wallpapers_subtitle_off">Off · image wallpapers only</string>
+    <string name="settings_wallpaper_manager_title">Wallpaper manager</string>
+    <string name="settings_wallpaper_manager_subtitle">Choose and manage selector wallpapers</string>
+    <string name="settings_auto_open_keyboard">Auto-open keyboard</string>
+    <string name="settings_auto_open_keyboard_on">Focus drawer search on open</string>
+    <string name="settings_auto_open_keyboard_off">Tap search to type</string>
+    <string name="settings_home_icons_title">Home icons</string>
+    <string name="settings_home_icons_subtitle_on">Enabled</string>
+    <string name="settings_home_icons_subtitle_off">Disabled</string>
+    <string name="settings_swipe_down_notifications">Swipe down for notifications</string>
+    <string name="settings_swipe_down_notifications_on">Enabled</string>
+    <string name="settings_swipe_down_notifications_off">Disabled</string>
+    <string name="settings_about_title">About</string>
+    <string name="settings_wallpaper_switcher_title">Wallpaper switcher</string>
+    <string name="settings_hidden_apps_title">Hidden apps</string>
+    <string name="settings_show_dock_title">Show dock</string>
+    <string name="settings_customize_dock_title">Customize dock</string>
+    <string name="settings_icons_grid">Icons &amp; Grid</string>
+    <string name="settings_show_dock_subtitle_on">Dock visible on home screen</string>
+    <string name="settings_show_dock_subtitle_off">Dock hidden</string>
+    <string name="settings_customize_dock_subtitle">Reorder, add, or remove dock icons</string>
+    <string name="settings_hidden_apps_subtitle_none">None hidden · manage drawer visibility</string>
+    <string name="settings_hidden_apps_subtitle_some">%1$d hidden · manage visibility</string>
+    <string name="settings_backup_rice">Backup &amp; Rice Config</string>
+    <string name="settings_marketplace_title">Marketplace</string>
+    <string name="settings_marketplace_subtitle">Browse and share community rice configs</string>
+    <string name="settings_include_wallpapers">Include custom wallpapers</string>
+    <string name="settings_include_wallpapers_on">Included in export</string>
+    <string name="settings_include_wallpapers_off">Excluded from export</string>
+    <string name="settings_export_rice">Export Rice (.nori)</string>
+    <string name="settings_export_rice_subtitle">Save your setup to a .nori file</string>
+    <string name="settings_import_rice">Import Rice (.nori)</string>
+    <string name="settings_import_rice_subtitle">Restore setup from a .nori file</string>
+    <string name="settings_dock_title">Dock</string>
+    <string name="settings_show_dock_subtitle">Frosted app dock on the home screen</string>
+    <string name="settings_replay_walkthrough">Replay Walkthrough</string>
+    <string name="settings_replay_walkthrough_subtitle">Show the first-run guide again</string>
+    <string name="settings_github">GitHub</string>
+    <string name="settings_github_subtitle">github.com/Frqme21/Nori</string>
+    <string name="settings_kofi">Ko-fi</string>
+    <string name="settings_kofi_subtitle">$25 Play Store support</string>
+    <string name="widget_editor_artwork">Artwork</string>
+    <string name="widget_editor_controls">Controls</string>
+    <string name="widget_editor_change_apps_dock">Change apps (using dock)</string>
+    <string name="widget_editor_change_apps_count">Change apps (%1$d)</string>
+    <string name="visualizer_capturing_audio">Capturing system audio</string>
+    <string name="visualizer_no_permission">Audio access needed, tap the widget</string>
+    <string name="visualizer_projection_needed">This device blocks Visualizer(0)</string>
+    <string name="visualizer_waveform_fallback">FFT unavailable · using waveform fallback</string>
+    <string name="manage_rices_delete_failed">Could not delete the rice</string>
+    <string name="manage_rices_screenshot_selected">Screenshot selected (%1$d KB)</string>
+    <string name="manage_rices_select_nori_file">Select .nori File</string>
+    <string name="manage_rices_file_selected">File: %1$s</string>
+    <string name="wallpaper_hidden">Hidden from belt</string>
+    <string name="wallpaper_available">Available in belt</string>
+    <string name="wallpaper_active_label">Active</string>
+    <string name="wallpaper_use">Use</string>
+    <string name="wallpaper_show">Show</string>
+    <string name="wallpaper_hide">Hide</string>
+    <string name="belt_flip_side">Flip belt side</string>
+    <string name="now_playing_start_music">Start music on your device</string>
+    <string name="media_prev">Previous</string>
+    <string name="media_pause">Pause</string>
+    <string name="media_play">Play</string>
+    <string name="media_next">Next</string>
+    <string name="visualizer_channel_name">Visualizer capture</string>
+    <string name="visualizer_channel_description">Reads system audio while the Visualizer widget is active</string>
+    <string name="depth_wallpaper_default_name">Depth wallpaper</string>
+    <string name="workshop_untitled_rice">Untitled rice</string>
+</resources>

@@ -17,6 +17,7 @@ import android.widget.Toast
 import android.net.Uri
 import android.graphics.Rect
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -91,6 +92,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -365,7 +367,7 @@ fun NoriLauncherRoot(
     fun openHomeCube() {
         if (cubeOpen) return
         if (settings.homePageCount <= MIN_HOME_PAGES) {
-            Toast.makeText(context, "Add a home page first", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.toast_add_home_page_first), Toast.LENGTH_SHORT).show()
             return
         }
         controller.close()
@@ -1093,7 +1095,7 @@ fun NoriLauncherRoot(
     fun addHomePage() {
         val current = normalizeHomePageCount(settingsStore.saved.homePageCount)
         if (current >= MAX_HOME_PAGES) {
-            Toast.makeText(context, "Maximum $MAX_HOME_PAGES home pages", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.toast_max_home_pages, MAX_HOME_PAGES), Toast.LENGTH_SHORT).show()
             return
         }
         settingsStore.save(settingsStore.saved.copy(homePageCount = current + 1))
@@ -1106,7 +1108,7 @@ fun NoriLauncherRoot(
         val lastHasItems = homeIconStore.saved.any { it.page == last } ||
             widgetStore.saved.any { it.page == last }
         if (lastHasItems) {
-            Toast.makeText(context, "Move items off the last page first", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, context.getString(R.string.toast_move_items_off_last_page), Toast.LENGTH_SHORT).show()
             return
         }
         settingsStore.save(settingsStore.saved.copy(homePageCount = last))
@@ -1147,14 +1149,20 @@ fun NoriLauncherRoot(
         }
     }
 
+    fun showToast(@StringRes resId: Int, vararg args: Any) {
+        scope.launch(Dispatchers.Main) {
+            Toast.makeText(context, context.getString(resId, *args), Toast.LENGTH_SHORT).show()
+        }
+    }
+
     fun startDepthGeneration(preset: WallpaperPreset) {
         if (depthStage != DepthStage.IDLE) return
         if (!settings.depthWallpapersEnabled) {
-            showToast("Enable depth wallpapers in Settings first")
+            showToast(R.string.toast_enable_depth_wallpapers)
             return
         }
         if (preset.source !is WallpaperSource.ImageUri) {
-            showToast("Depth works with image wallpapers")
+            showToast(R.string.toast_depth_works_with_images)
             return
         }
         setActiveWallpaper(preset.id)
@@ -1181,7 +1189,7 @@ fun NoriLauncherRoot(
                 val preset = depthSourcePreset
                 val uri = (preset?.source as? WallpaperSource.ImageUri)?.uri
                 if (uri == null) {
-                    showToast("Choose an image wallpaper first")
+                    showToast(R.string.toast_choose_image_wallpaper)
                     depthStage = DepthStage.ZOOM_IN
                     return@LaunchedEffect
                 }
@@ -1211,9 +1219,9 @@ fun NoriLauncherRoot(
                     if (saved != null) {
                         generatedPresets = DepthWallpapers.load(context)
                         setActiveWallpaper(saved.id)
-                        showToast("Depth wallpaper saved - apply it in the selector")
+                        showToast(R.string.toast_depth_saved)
                     } else {
-                        showToast("Could not save depth wallpaper")
+                        showToast(R.string.toast_depth_save_failed)
                     }
                 }
                 depthSourcePreset = null
@@ -1238,7 +1246,7 @@ fun NoriLauncherRoot(
             )
             withContext(Dispatchers.Main) {
                 returnToHome()
-                showToast("Applied ${theme.name}")
+                showToast(R.string.toast_applied_theme, theme.name)
             }
             null
         } catch (e: Exception) {
@@ -1276,7 +1284,7 @@ fun NoriLauncherRoot(
             values.clear()
             values.put(MediaStore.Downloads.IS_PENDING, 0)
             context.contentResolver.update(uri, values, null, null)
-            withContext(Dispatchers.Main) { showToast("Saved $fileName to Downloads") }
+            withContext(Dispatchers.Main) { showToast(R.string.toast_saved_to_downloads, fileName) }
             null
         } catch (e: Exception) {
             e.printStackTrace()
@@ -2170,7 +2178,7 @@ fun NoriLauncherRoot(
                     }
 
                     Text(
-                        text = "Desktop cube · drag to rotate · tap to close",
+                        text = stringResource(R.string.cube_hint_text),
                         color = Color.White.copy(alpha = 0.58f),
                         fontSize = 11.sp,
                         modifier = Modifier
@@ -2608,7 +2616,7 @@ fun NoriLauncherRoot(
                             )
                             Spacer(Modifier.width(8.dp))
                             Text(
-                                text = "Edit widgets",
+                                text = stringResource(R.string.belt_edit_widgets),
                                 color = Color.White,
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.Medium,
@@ -2659,8 +2667,8 @@ fun NoriLauncherRoot(
                             onClick = {},
                         ),
                 ) {
-                    Text("Shortcuts", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                    Text("Tap apps to add/remove (max 4).", color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
+                    Text(stringResource(R.string.shortcut_editor_title), color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.shortcut_editor_hint), color = Color.White.copy(alpha = 0.55f), fontSize = 11.sp)
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         shortcutEditorPackages.forEach { pkg ->
@@ -2715,21 +2723,21 @@ fun NoriLauncherRoot(
                                 )
                                 Spacer(Modifier.width(10.dp))
                                 Text(app.label, color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                                if (selected) Text("✓", color = Color(0xFF34D399))
+                                if (selected) Text(stringResource(R.string.shortcut_checkmark), color = Color(0xFF34D399))
                             }
                         }
                     }
                     Spacer(Modifier.height(12.dp))
                     Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = "Cancel",
+                            text = stringResource(R.string.dock_edit_cancel),
                             color = Color.White.copy(alpha = 0.8f),
                             modifier = Modifier
                                 .clickable { cancelShortcutEditor() }
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                         Text(
-                            text = "Save",
+                            text = stringResource(R.string.dock_edit_save),
                             color = Color.White,
                             fontWeight = FontWeight.SemiBold,
                             modifier = Modifier
@@ -3143,7 +3151,7 @@ private fun CubePageContent(
         )
 
         Text(
-            text = "Page ${page + 1}",
+            text = stringResource(R.string.cube_page_label, page + 1),
             color = Color.White.copy(alpha = 0.38f),
             fontSize = 11.sp,
             modifier = Modifier

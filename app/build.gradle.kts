@@ -22,8 +22,8 @@ android {
         applicationId = "frqme.isa.nori"
         minSdk = 35
         targetSdk = 37
-        versionCode = 14
-        versionName = "1.0.6"
+        versionCode = 28
+        versionName = "1.0.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

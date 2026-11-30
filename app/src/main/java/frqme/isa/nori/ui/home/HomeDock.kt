@@ -31,12 +31,14 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
+import frqme.isa.nori.R
 import frqme.isa.nori.drawer.AppInfo
 import frqme.isa.nori.drawer.launchApp
 import frqme.isa.nori.settings.IconPackStyle
@@ -226,7 +228,7 @@ fun GlassDockPill(
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
-                                    text = "−",
+                                    text = stringResource(R.string.dock_remove),
                                     color = Color.White,
                                     fontSize = 14.sp,
                                 )
@@ -249,7 +251,7 @@ fun GlassDockPill(
                             .clickable(enabled = editing) { onEmptyClick() },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(text = "+", color = Color.White.copy(alpha = 0.35f))
+                        Text(text = stringResource(R.string.dock_add), color = Color.White.copy(alpha = 0.35f))
                     }
                 }
             }

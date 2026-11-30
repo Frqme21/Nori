@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -212,13 +213,13 @@ fun SettingsScreen(
                     Spacer(Modifier.width(14.dp))
                     Column {
                         Text(
-                            text = "Settings",
+                            text = stringResource(R.string.settings_title),
                             color = Color.White,
                             fontSize = 28.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            text = "Make Nori yours",
+                            text = stringResource(R.string.settings_subtitle),
                             color = Color.White.copy(alpha = 0.48f),
                             fontSize = 12.sp,
                         )
@@ -237,21 +238,21 @@ fun SettingsScreen(
             }
 
             item {
-                SettingsSection(title = "Home screens", alpha = dimAlpha) {
+                SettingsSection(title = stringResource(R.string.settings_home_screens), alpha = dimAlpha) {
                     SettingsActionRow(
                         icon = Icons.Rounded.Add,
-                        title = "Add home page",
-                        subtitle = "${settings.homePageCount} of $MAX_HOME_PAGES · swipe empty space between pages",
+                        title = stringResource(R.string.settings_add_home_page),
+                        subtitle = stringResource(R.string.settings_add_home_page_subtitle, settings.homePageCount, MAX_HOME_PAGES),
                         onClick = onAddHomePage,
                     )
                     SettingsDivider()
                     SettingsActionRow(
                         icon = Icons.Rounded.Delete,
-                        title = "Remove last page",
+                        title = stringResource(R.string.settings_remove_last_page),
                         subtitle = if (canRemoveLastPage) {
-                            "Empty page ${settings.homePageCount} will be removed"
+                            stringResource(R.string.settings_remove_last_page_empty, settings.homePageCount)
                         } else {
-                            "Move items off the last page first"
+                            stringResource(R.string.settings_remove_last_page_blocked)
                         },
                         onClick = onRemoveLastPage,
                     )
@@ -259,14 +260,14 @@ fun SettingsScreen(
             }
 
             item {
-                SettingsSection(title = "Appearance", alpha = dimAlpha) {
+                SettingsSection(title = stringResource(R.string.settings_appearance), alpha = dimAlpha) {
                     SettingsToggleRow(
                         icon = Icons.Rounded.SwapHoriz,
-                        title = "Belt side",
+                        title = stringResource(R.string.settings_belt_side),
                         subtitle = if (settings.beltSide == TiltDirection.RIGHT) {
-                            "Right · leaning left"
+                            stringResource(R.string.settings_belt_side_right)
                         } else {
-                            "Left · leaning right"
+                            stringResource(R.string.settings_belt_side_left)
                         },
                         checked = settings.beltSide == TiltDirection.LEFT,
                         accent = accent,
@@ -289,15 +290,15 @@ fun SettingsScreen(
                         Spacer(Modifier.width(14.dp))
                         Column(Modifier.weight(1f)) {
                             Text(
-                                text = "Drawer style",
+                                text = stringResource(R.string.settings_drawer_style),
                                 color = Color.White.copy(alpha = 0.92f),
                                 fontSize = 15.sp,
                             )
                             Text(
                                 text = when (settings.drawerStyle) {
-                                    DrawerStyle.SPOTLIGHT -> "Floating command palette"
-                                    DrawerStyle.CATEGORIES -> "Nothing-style category folders"
-                                    DrawerStyle.GRID -> "Dense all-apps grid"
+                                    DrawerStyle.SPOTLIGHT -> stringResource(R.string.settings_drawer_style_spotlight)
+                                    DrawerStyle.CATEGORIES -> stringResource(R.string.settings_drawer_style_categories)
+                                    DrawerStyle.GRID -> stringResource(R.string.settings_drawer_style_grid)
                                 },
                                 color = Color.White.copy(alpha = 0.46f),
                                 fontSize = 11.sp,
@@ -317,11 +318,11 @@ fun SettingsScreen(
                     SettingsDivider()
                     SettingsToggleRow(
                         icon = Icons.Rounded.Tune,
-                        title = "Auto-open keyboard",
+                        title = stringResource(R.string.settings_auto_open_keyboard),
                         subtitle = if (settings.autoOpenKeyboard) {
-                            "Focus drawer search on open"
+                            stringResource(R.string.settings_auto_open_keyboard_on)
                         } else {
-                            "Tap search to type"
+                            stringResource(R.string.settings_auto_open_keyboard_off)
                         },
                         checked = settings.autoOpenKeyboard,
                         accent = accent,
@@ -330,8 +331,12 @@ fun SettingsScreen(
                     SettingsDivider()
                     SettingsToggleRow(
                         icon = Icons.Rounded.GridView,
-                        title = "Home icons",
-                        subtitle = if (settings.homeIconsEnabled) "Enabled" else "Disabled",
+                        title = stringResource(R.string.settings_home_icons_title),
+                        subtitle = if (settings.homeIconsEnabled) {
+                            stringResource(R.string.settings_home_icons_subtitle_on)
+                        } else {
+                            stringResource(R.string.settings_home_icons_subtitle_off)
+                        },
                         checked = settings.homeIconsEnabled,
                         accent = accent,
                         onToggle = onHomeIconsToggle,
@@ -339,8 +344,12 @@ fun SettingsScreen(
                     SettingsDivider()
                     SettingsToggleRow(
                         icon = Icons.Rounded.NotificationsNone,
-                        title = "Swipe down for notifications",
-                        subtitle = if (settings.swipeDownNotifications) "Enabled" else "Disabled",
+                        title = stringResource(R.string.settings_swipe_down_notifications),
+                        subtitle = if (settings.swipeDownNotifications) {
+                            stringResource(R.string.settings_swipe_down_notifications_on)
+                        } else {
+                            stringResource(R.string.settings_swipe_down_notifications_off)
+                        },
                         checked = settings.swipeDownNotifications,
                         accent = accent,
                         onToggle = onSwipeDownNotificationsToggle,
@@ -348,11 +357,11 @@ fun SettingsScreen(
                     SettingsDivider()
                     SettingsToggleRow(
                         icon = Icons.Rounded._3dRotation,
-                        title = "3D Parallax Wallpaper",
+                        title = stringResource(R.string.settings_3d_parallax),
                         subtitle = if (settings.parallaxEnabled) {
-                            "Gyroscope depth · ${(settings.parallaxIntensity * 100).roundToInt()}%"
+                            stringResource(R.string.settings_parallax_subtitle_on, (settings.parallaxIntensity * 100).roundToInt())
                         } else {
-                            "Off · sensor asleep"
+                            stringResource(R.string.settings_parallax_subtitle_off)
                         },
                         checked = settings.parallaxEnabled,
                         accent = accent,
@@ -364,12 +373,12 @@ fun SettingsScreen(
                         ) {
                             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                                 Text(
-                                    text = "Parallax intensity",
+                                    text = stringResource(R.string.settings_parallax_intensity),
                                     color = Color.White.copy(alpha = 0.78f),
                                     fontSize = 13.sp,
                                 )
                                 Text(
-                                    text = "${(settings.parallaxIntensity * 100).roundToInt()}%",
+                                    text = stringResource(R.string.settings_parallax_percent, (settings.parallaxIntensity * 100).roundToInt()),
                                     color = Color.White.copy(alpha = 0.55f),
                                     fontSize = 12.sp,
                                     fontFamily = FontFamily.Monospace,
@@ -388,11 +397,11 @@ fun SettingsScreen(
                     SettingsDivider()
                     SettingsToggleRow(
                         icon = Icons.Rounded.Layers,
-                        title = "Depth wallpapers",
+                        title = stringResource(R.string.settings_depth_wallpapers_title),
                         subtitle = if (settings.depthWallpapersEnabled) {
-                            "Make depth button in the selector"
+                            stringResource(R.string.settings_depth_wallpapers_subtitle_on)
                         } else {
-                            "Off · image wallpapers only"
+                            stringResource(R.string.settings_depth_wallpapers_subtitle_off)
                         },
                         checked = settings.depthWallpapersEnabled,
                         accent = accent,
@@ -401,8 +410,8 @@ fun SettingsScreen(
                     SettingsDivider()
                     SettingsActionRow(
                         icon = Icons.Rounded.Wallpaper,
-                        title = "Wallpaper manager",
-                        subtitle = "Choose and manage selector wallpapers",
+                        title = stringResource(R.string.settings_wallpaper_manager_title),
+                        subtitle = stringResource(R.string.settings_wallpaper_manager_subtitle),
                         onClick = onOpenWallpaperManager,
                     )
                 }
@@ -411,7 +420,7 @@ fun SettingsScreen(
             item {
                 SettingsSection(title = "Icon packs", alpha = dimAlpha) {
                     Text(
-                        text = "Built in",
+                        text = stringResource(R.string.settings_icon_pack_builtin),
                         color = Color.White.copy(alpha = 0.62f),
                         fontSize = 11.sp,
                         modifier = Modifier.padding(start = 42.dp, top = 4.dp, bottom = 6.dp),
@@ -430,14 +439,14 @@ fun SettingsScreen(
                     }
                     SettingsDivider()
                     Text(
-                        text = "Installed packs",
+                        text = stringResource(R.string.settings_icon_pack_installed),
                         color = Color.White.copy(alpha = 0.62f),
                         fontSize = 11.sp,
                         modifier = Modifier.padding(start = 42.dp, top = 6.dp, bottom = 6.dp),
                     )
                     if (iconPacks.isEmpty()) {
                         Text(
-                            text = "No icon packs found on this device",
+                            text = stringResource(R.string.settings_no_icon_packs),
                             color = Color.White.copy(alpha = 0.4f),
                             fontSize = 11.sp,
                             modifier = Modifier.padding(start = 42.dp, bottom = 6.dp),
@@ -464,18 +473,18 @@ fun SettingsScreen(
             }
 
             item {
-                SettingsSection(title = "Icons & Grid") {
+                SettingsSection(title = stringResource(R.string.settings_icons_grid)) {
                     Column(
                         Modifier.padding(start = 42.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                     ) {
                         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                             Text(
-                                text = "Icon corner sharpness",
+                                text = stringResource(R.string.settings_icon_corner_sharpness),
                                 color = Color.White.copy(alpha = 0.78f),
                                 fontSize = 13.sp,
                             )
                             Text(
-                                text = "${settings.iconCornerRadius.roundToInt()} dp",
+                                text = stringResource(R.string.settings_icon_corner_dp, settings.iconCornerRadius.roundToInt()),
                                 color = Color.White.copy(alpha = 0.55f),
                                 fontSize = 12.sp,
                                 fontFamily = FontFamily.Monospace,
@@ -498,12 +507,12 @@ fun SettingsScreen(
                         Spacer(Modifier.height(10.dp))
                         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
                             Text(
-                                text = "Default icon size",
+                                text = stringResource(R.string.settings_default_icon_size),
                                 color = Color.White.copy(alpha = 0.78f),
                                 fontSize = 13.sp,
                             )
                             Text(
-                                text = "${settings.homeIconSize.roundToInt()} dp",
+                                text = stringResource(R.string.settings_icon_size_dp, settings.homeIconSize.roundToInt()),
                                 color = Color.White.copy(alpha = 0.55f),
                                 fontSize = 12.sp,
                                 fontFamily = FontFamily.Monospace,
@@ -526,11 +535,11 @@ fun SettingsScreen(
                         Spacer(Modifier.height(6.dp))
                         SettingsActionRow(
                             icon = Icons.Rounded.VisibilityOff,
-                            title = "Hidden apps",
+                            title = stringResource(R.string.settings_hidden_apps_title),
                             subtitle = if (settings.hiddenAppPackages.isEmpty()) {
-                                "None hidden · manage drawer visibility"
+                                stringResource(R.string.settings_hidden_apps_subtitle_none)
                             } else {
-                                "${settings.hiddenAppPackages.size} hidden · manage visibility"
+                                stringResource(R.string.settings_hidden_apps_subtitle_some, settings.hiddenAppPackages.size)
                             },
                             onClick = onOpenHiddenApps,
                         )
@@ -539,18 +548,22 @@ fun SettingsScreen(
             }
 
             item {
-                SettingsSection(title = "Backup & Rice Config", alpha = dimAlpha) {
+                SettingsSection(title = stringResource(R.string.settings_backup_rice), alpha = dimAlpha) {
                     SettingsActionRow(
                         icon = Icons.Rounded.Storefront,
-                        title = "Marketplace",
-                        subtitle = "Browse and share community rice configs",
+                        title = stringResource(R.string.settings_marketplace_title),
+                        subtitle = stringResource(R.string.settings_marketplace_subtitle),
                         onClick = onOpenMarketplace,
                     )
                     SettingsDivider()
                     SettingsToggleRow(
                         icon = Icons.Rounded.Collections,
-                        title = "Include custom wallpapers",
-                        subtitle = if (includeWallpapers) "Included in export" else "Excluded from export",
+                        title = stringResource(R.string.settings_include_wallpapers),
+                        subtitle = if (includeWallpapers) {
+                            stringResource(R.string.settings_include_wallpapers_on)
+                        } else {
+                            stringResource(R.string.settings_include_wallpapers_off)
+                        },
                         checked = includeWallpapers,
                         accent = accent,
                         onToggle = { includeWallpapers = !includeWallpapers },
@@ -558,26 +571,26 @@ fun SettingsScreen(
                     SettingsDivider()
                     SettingsActionRow(
                         icon = Icons.Rounded.FileUpload,
-                        title = "Export Rice (.nori)",
-                        subtitle = "Save your setup to a .nori file",
+                        title = stringResource(R.string.settings_export_rice),
+                        subtitle = stringResource(R.string.settings_export_rice_subtitle),
                         onClick = { onExportRice(includeWallpapers) },
                     )
                     SettingsDivider()
                     SettingsActionRow(
                         icon = Icons.Rounded.FileDownload,
-                        title = "Import Rice (.nori)",
-                        subtitle = "Restore setup from a .nori file",
+                        title = stringResource(R.string.settings_import_rice),
+                        subtitle = stringResource(R.string.settings_import_rice_subtitle),
                         onClick = onImportRice,
                     )
                 }
             }
 
             item {
-                SettingsSection(title = "Dock", alpha = dimAlpha) {
+                SettingsSection(title = stringResource(R.string.settings_dock_title), alpha = dimAlpha) {
                     SettingsToggleRow(
                         icon = Icons.Rounded.ViewStream,
-                        title = "Show dock",
-                        subtitle = "Frosted app dock on the home screen",
+                        title = stringResource(R.string.settings_show_dock_title),
+                        subtitle = stringResource(R.string.settings_show_dock_subtitle),
                         checked = settings.dockVisible,
                         accent = accent,
                         onToggle = onDockVisibleToggle,
@@ -585,8 +598,8 @@ fun SettingsScreen(
                     SettingsDivider()
                     SettingsActionRow(
                         icon = Icons.Rounded.Tune,
-                        title = "Customize dock",
-                        subtitle = "Apps, glass, blur and corner style",
+                        title = stringResource(R.string.settings_customize_dock_title),
+                        subtitle = stringResource(R.string.settings_customize_dock_subtitle),
                         onClick = onOpenDockEditor,
                     )
                 }
@@ -595,7 +608,7 @@ fun SettingsScreen(
             item {
                 Column(Modifier.graphicsLayer { alpha = dimAlpha }) {
                     Text(
-                        text = "About",
+                        text = stringResource(R.string.settings_about),
                         color = Color.White.copy(alpha = 0.52f),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
@@ -634,13 +647,13 @@ fun SettingsScreen(
                                 Spacer(Modifier.width(12.dp))
                                 Column {
                                     Text(
-                                        text = "Nori",
+                                        text = stringResource(R.string.settings_about_name),
                                         color = Color.White,
                                         fontSize = 17.sp,
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                     Text(
-                                        text = "Launcher · v0.1.0",
+                                        text = stringResource(R.string.settings_about_version),
                                         color = Color.White.copy(alpha = 0.48f),
                                         fontSize = 11.sp,
                                     )
@@ -649,24 +662,24 @@ fun SettingsScreen(
                             Spacer(Modifier.height(12.dp))
                             AboutLinkRow(
                                 icon = Icons.Rounded.Build,
-                                title = "GitHub",
-                                subtitle = "github.com/Frqme21/Nori",
+                                title = stringResource(R.string.settings_github),
+                                subtitle = stringResource(R.string.settings_github_subtitle),
                                 accent = accent,
                                 onClick = { uriHandler.openUri("https://github.com/Frqme21/Nori") },
                             )
                             SettingsDivider()
                             AboutLinkRow(
                                 icon = Icons.Rounded.Favorite,
-                                title = "Ko-fi",
-                                subtitle = "$25 Play Store support",
+                                title = stringResource(R.string.settings_kofi),
+                                subtitle = stringResource(R.string.settings_kofi_subtitle),
                                 accent = accent,
                                 onClick = { uriHandler.openUri("https://ko-fi.com/frqme") },
                             )
                             SettingsDivider()
                             AboutLinkRow(
                                 icon = Icons.Rounded.Refresh,
-                                title = "Replay Walkthrough",
-                                subtitle = "Show the first-run guide again",
+                                title = stringResource(R.string.settings_replay_walkthrough),
+                                subtitle = stringResource(R.string.settings_replay_walkthrough_subtitle),
                                 accent = accent,
                                 onClick = onReplayWalkthrough,
                             )
@@ -781,7 +794,7 @@ private fun DefaultLauncherRow(
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                text = "Set Nori as Default Launcher",
+                text = stringResource(R.string.settings_set_default_launcher),
                 color = Color.White.copy(alpha = 0.92f),
                 fontSize = 15.sp,
             )
@@ -928,7 +941,7 @@ private fun SwitcherStyleRow(
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = "Wallpaper switcher",
+                    text = stringResource(R.string.settings_wallpaper_switcher),
                     color = Color.White.copy(alpha = 0.92f),
                     fontSize = 15.sp,
                 )
